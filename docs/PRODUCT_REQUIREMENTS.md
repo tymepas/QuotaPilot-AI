@@ -1,0 +1,83 @@
+# Product requirements
+
+## Product
+
+**QuotaPilot AI: Intelligent Market Research Fieldwork Operations Copilot.**
+*Monitor. Analyse. Anticipate. Recover. Deliver.*
+
+A platform-independent decision-support layer for the fieldwork phase of quantitative market research.
+It begins when a survey enters fieldwork and ends when the sample is delivered.
+
+## Problem
+
+A sample or fieldwork project manager runs many projects at once. For each one they must keep asking:
+are we going to reach the target sample by the deadline, with the right quotas and acceptable quality?
+Today that means opening each project in a survey or panel platform, exporting counts, working out
+pace in a spreadsheet and judging risk by eye. Problems such as falling incidence, a lagging quota
+cell, a batch of quality rejections, or data that quietly stopped updating are found late.
+
+## Users
+
+- **Primary:** sample-only and fieldwork project managers responsible for delivering completes on time.
+- **Secondary:** fieldwork team leads who need a portfolio view; later, an AI copilot acting on the
+  same backend through MCP.
+
+## What QuotaPilot is not
+
+- Not a survey scripting, hosting or launch tool. It never creates or launches a real survey.
+- Not a panel or sample marketplace. It does not buy sample.
+- Not a replacement for the survey platform's own reporting.
+- "Register a project" means "start monitoring this fieldwork". The UI and documentation must never
+  suggest that it creates or launches a survey.
+
+## Modules (full vision)
+
+| # | Module | Purpose | Phase 0 |
+|---|---|---|---|
+| 1 | Command Centre | Portfolio view: what needs attention now | **Implemented** (read-only) |
+| 2 | Project Monitoring | One project's delivery, pace, risk and history | **Implemented** (read-only) |
+| 3 | Survey Performance | Incidence, LOI, drop-out and quality trends | Planned (basic figures shown on project detail) |
+| 4 | Quota Intelligence | Quota structure, lagging cells, feasibility | Planned (single-dimension cell view shown) |
+| 5 | Vendor Intelligence | Supplier delivery, quality and capacity | Planned |
+| 6 | Recovery Engine | Options to recover a project at risk | Planned |
+| 7 | AI Fieldwork Copilot | Natural-language questions and actions over MCP tools | Planned (MCP tools exist and are verified) |
+| 8 | Communication and Action Centre | Draft client and vendor updates, action log | Planned |
+
+## Phase 0 requirements and their status
+
+| Requirement | Status |
+|---|---|
+| Portfolio KPIs: active projects, total target, net valid completes, outstanding sample, completion, projects needing attention | Implemented, tested |
+| Risk distribution across the portfolio | Implemented, tested |
+| Prioritised project table (risk level, then nearest deadline) | Implemented, tested |
+| Project detail: observed delivery, required and observed pace, baseline projection, every risk reason | Implemented, tested |
+| Delivery trend from real snapshots, including falls in net valid completes | Implemented, tested |
+| Data freshness per project and for the portfolio | Implemented, tested |
+| Loading, empty, not-found and backend-unavailable states; no fabricated figures on failure | Implemented, tested |
+| Genuine connectivity indicator (real Graft call and MCP discovery) | Implemented, tested |
+| Six read-only backend methods, available as Graft methods and MCP tools | Implemented, tested |
+| Deterministic synthetic dataset covering eight scenarios | Implemented, tested |
+| Responsive layout, desktop and mobile | Implemented, tested |
+
+## Principles
+
+1. **One source of truth for numbers.** The backend calculates; the UI displays.
+2. **Unknown is not zero.** Missing data is shown as unknown and lowers confidence, never risk.
+3. **Transparent rules, not an opaque score.** Every risk level lists the rules that fired.
+4. **Observed and projected are different things.** They are labelled separately everywhere.
+5. **No causal claims from correlation.** The product reports what it sees ("recent incidence is 50% of
+   expected") and does not assert why.
+6. **Provisional until confirmed.** Thresholds and several metric definitions await business decisions
+   (see [BUSINESS_RULES.md](BUSINESS_RULES.md)).
+
+## Out of scope for Phase 0
+
+Write operations (registering projects, ingesting snapshots), authentication and roles, real platform
+integrations, vendor data, recovery recommendations, any AI model call, a database, deployment.
+
+## Success criteria for the hackathon demo
+
+- A judge can see within a minute which projects are at risk and why.
+- Every figure on screen can be traced to a backend method and a documented rule.
+- The same backend methods are callable by an MCP client with no extra code.
+- Stopping the Gateway produces an honest error state, not stale or invented numbers.

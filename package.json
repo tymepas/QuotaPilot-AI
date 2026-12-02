@@ -1,0 +1,40 @@
+{
+  "name": "quotapilot-ai",
+  "version": "0.1.0",
+  "private": true,
+  "description": "QuotaPilot AI: Intelligent Market Research Fieldwork Operations Copilot",
+  "workspaces": [
+    "services/fieldwork",
+    "web"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "node scripts/dev.mjs",
+    "build": "npm run build -w web",
+    "start": "npm run start -w web",
+    "gateway:start": "node scripts/gateway.mjs start",
+    "gateway:stop": "node scripts/gateway.mjs stop",
+    "gateway:status": "node scripts/gateway.mjs status",
+    "gateway:run": "node scripts/gateway.mjs run",
+    "graft:sync": "node scripts/graft-sync.mjs",
+    "data:reset": "node services/fieldwork/tools/reset-data.js",
+    "data:build-seed": "node services/fieldwork/tools/build-seed.js",
+    "test:unit": "vitest run --project unit",
+    "test:integration": "vitest run --project integration",
+    "test:e2e": "npm run build && playwright test",
+    "lint": "eslint .",
+    "typecheck": "tsc -p web/tsconfig.json --noEmit && tsc -p tsconfig.json --noEmit",
+    "security:scan": "node scripts/scan-secrets.mjs",
+    "verify": "node scripts/verify.mjs"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.65.2",
+    "@types/node": "^26.6.11",
+    "eslint": "^9.39.5",
+    "eslint-config-next": "16.5.0",
+    "typescript": "~6.0.3",
+    "vitest": "^5.1.2"
+  }
+}

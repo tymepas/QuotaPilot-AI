@@ -1,0 +1,52 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Inter", "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
+  --font-mono: ui-monospace, "Cascadia Mono", "Segoe UI Mono", Consolas, monospace;
+
+  /* Brand: navy, slate and teal. */
+  --color-navy-950: #071426;
+  --color-navy-900: #0b1f3a;
+  --color-navy-800: #12305a;
+  --color-navy-700: #1e4f8f;
+  --color-navy-100: #dbe6f5;
+  --color-navy-50: #eef3fa;
+
+  /* Chart series (validated with the dataviz palette checker on a white surface). */
+  --color-series-net: #0d9488;
+  --color-series-gross: #1e4f8f;
+
+  /* Status fills. Always shown with an icon and a label, never colour alone. */
+  --color-status-critical: #dc3c3d;
+  --color-status-atrisk: #f18a59;
+  --color-status-watch: #fbb315;
+  --color-status-ontrack: #0aac23;
+  --color-status-nodata: #94a3b8;
+  --color-status-softlaunch: #6a8fd8;
+  --color-status-completed: #cbd5e1;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  background: var(--color-slate-50);
+  color: var(--color-slate-900);
+  font-family: var(--font-sans);
+  font-feature-settings: "tnum" 1;
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-teal-600);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}

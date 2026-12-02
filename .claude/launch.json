@@ -1,0 +1,11 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "quotapilot-web",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": ["run", "start", "-w", "web"],
+      "port": 3000
+    }
+  ]
+}

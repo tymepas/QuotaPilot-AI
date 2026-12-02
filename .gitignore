@@ -1,0 +1,23 @@
+node_modules/
+.next/
+.env
+.env.*
+!.env.example
+.graftcode/
+gg.exe
+logs/
+playwright-report/
+test-results/
+coverage/
+
+# Runtime data store (rebuilt from the committed seed by `npm run data:reset`)
+services/fieldwork/data/fieldwork.json
+
+# Build and tool output
+*.tsbuildinfo
+next-env.d.ts
+blob-report/
+*.log
+
+# Local, per-user tool settings
+.claude/settings.local.json

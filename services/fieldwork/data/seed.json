@@ -1,0 +1,1129 @@
+{
+  "schemaVersion": 1,
+  "datasetId": "quotapilot-synthetic-phase0",
+  "synthetic": true,
+  "notice": "Synthetic demonstration data. Clients, projects and figures are fictional.",
+  "seed": 20261205,
+  "referenceTime": "2026-12-03T09:00:00Z",
+  "metricDefinitions": {
+    "counts": "All snapshot counts are cumulative since fieldwork start, in respondents.",
+    "starts": "Respondents who entered the survey. starts >= grossCompletes + terminates + overQuotas + dropouts; the difference is respondents still in progress at the snapshot.",
+    "grossCompletes": "Respondents who reached the end of the survey, before quality review.",
+    "rejectedCompletes": "Gross completes confirmed as rejected by quality review. Cumulative; can rise sharply after a review batch.",
+    "terminates": "Respondents screened out as not qualifying.",
+    "overQuotas": "Qualified respondents turned away because their quota cell was full.",
+    "dropouts": "Respondents who abandoned the survey before completing.",
+    "medianLoiMinutes": "Median length of interview of gross completes to date, in minutes. null = not reported by the source.",
+    "quotaCompletes": "Net valid completes per quota cell of ONE quota dimension. null = quota data not tracked for the project."
+  },
+  "projects": [
+    {
+      "projectId": "QP-2601",
+      "projectName": "Retail Banking Satisfaction Tracker - Wave 4",
+      "clientName": "Northbank Mutual",
+      "market": "United Kingdom",
+      "marketCode": "GB",
+      "audience": "Current account holders, 18+",
+      "fieldworkStage": "FULL_LAUNCH",
+      "targetSample": 1000,
+      "expectedIncidencePct": 35,
+      "expectedLoiMinutes": 12,
+      "startAt": "2026-11-26T08:00:00Z",
+      "deadlineAt": "2026-12-09T17:00:00Z",
+      "currency": "GBP",
+      "scenario": "HEALTHY",
+      "quotaGroup": {
+        "dimension": "Gender",
+        "cells": [
+          {
+            "cellId": "F",
+            "label": "Female",
+            "target": 500
+          },
+          {
+            "cellId": "M",
+            "label": "Male",
+            "target": 500
+          }
+        ]
+      },
+      "latestSnapshotAt": "2026-12-03T08:00:00Z"
+    },
+    {
+      "projectId": "QP-2602",
+      "projectName": "EV Purchase Intent Study",
+      "clientName": "Voltaris Mobility",
+      "market": "Germany",
+      "marketCode": "DE",
+      "audience": "New car intenders, next 24 months",
+      "fieldworkStage": "FULL_LAUNCH",
+      "targetSample": 800,
+      "expectedIncidencePct": 25,
+      "expectedLoiMinutes": 15,
+      "startAt": "2026-11-24T08:00:00Z",
+      "deadlineAt": "2026-12-05T17:00:00Z",
+      "currency": "EUR",
+      "scenario": "DEADLINE_PACE_SHORTFALL",
+      "quotaGroup": null,
+      "latestSnapshotAt": "2026-12-03T07:30:00Z"
+    },
+    {
+      "projectId": "QP-2603",
+      "projectName": "B2B Cloud Infrastructure Decision-Makers",
+      "clientName": "Stratoform Systems",
+      "market": "United States",
+      "marketCode": "US",
+      "audience": "IT decision-makers, 250+ employees",
+      "fieldworkStage": "FULL_LAUNCH",
+      "targetSample": 400,
+      "expectedIncidencePct": 20,
+      "expectedLoiMinutes": 18,
+      "startAt": "2026-11-25T14:00:00Z",
+      "deadlineAt": "2026-12-10T22:00:00Z",
+      "currency": "USD",
+      "scenario": "DECLINING_INCIDENCE",
+      "quotaGroup": null,
+      "latestSnapshotAt": "2026-12-02T13:00:00Z"
+    },
+    {
+      "projectId": "QP-2604",
+      "projectName": "Snack Brand Health Monitor - Q4",
+      "clientName": "Crispwell Foods",
+      "market": "India",
+      "marketCode": "IN",
+      "audience": "Packaged snack buyers, 18+",
+      "fieldworkStage": "FULL_LAUNCH",
+      "targetSample": 1200,
+      "expectedIncidencePct": 45,
+      "expectedLoiMinutes": 10,
+      "startAt": "2026-11-27T04:00:00Z",
+      "deadlineAt": "2026-12-08T18:00:00Z",
+      "currency": "INR",
+      "scenario": "QUOTA_IMBALANCE",
+      "quotaGroup": {
+        "dimension": "Age band",
+        "cells": [
+          {
+            "cellId": "A18_34",
+            "label": "18-34",
+            "target": 480
+          },
+          {
+            "cellId": "A35_54",
+            "label": "35-54",
+            "target": 480
+          },
+          {
+            "cellId": "A55P",
+            "label": "55+",
+            "target": 240
+          }
+        ]
+      },
+      "latestSnapshotAt": "2026-12-03T05:00:00Z"
+    },
+    {
+      "projectId": "QP-2605",
+      "projectName": "Telehealth Usage and Attitudes",
+      "clientName": "Meridia Health",
+      "market": "United States",
+      "marketCode": "US",
+      "audience": "Adults with a telehealth visit in the past 12 months",
+      "fieldworkStage": "FULL_LAUNCH",
+      "targetSample": 600,
+      "expectedIncidencePct": 40,
+      "expectedLoiMinutes": 14,
+      "startAt": "2026-11-25T12:00:00Z",
+      "deadlineAt": "2026-12-07T23:00:00Z",
+      "currency": "USD",
+      "scenario": "QUALITY_REJECTIONS",
+      "quotaGroup": null,
+      "latestSnapshotAt": "2026-12-02T12:00:00Z"
+    },
+    {
+      "projectId": "QP-2606",
+      "projectName": "Streaming Bundle Pricing Test",
+      "clientName": "Lumenplay Media",
+      "market": "Brazil",
+      "marketCode": "BR",
+      "audience": "Paid video streaming subscribers",
+      "fieldworkStage": "FULL_LAUNCH",
+      "targetSample": 700,
+      "expectedIncidencePct": 30,
+      "expectedLoiMinutes": 16,
+      "startAt": "2026-11-22T11:00:00Z",
+      "deadlineAt": "2026-12-11T21:00:00Z",
+      "currency": "BRL",
+      "scenario": "STALE_DATA",
+      "quotaGroup": null,
+      "latestSnapshotAt": "2026-11-29T11:00:00Z"
+    },
+    {
+      "projectId": "QP-2607",
+      "projectName": "Luxury Travel Segmentation",
+      "clientName": "Aurelle Voyages",
+      "market": "United Arab Emirates",
+      "marketCode": "AE",
+      "audience": "Affluent leisure travellers",
+      "fieldworkStage": "SOFT_LAUNCH",
+      "targetSample": 600,
+      "expectedIncidencePct": 15,
+      "expectedLoiMinutes": 12,
+      "startAt": "2026-12-02T06:00:00Z",
+      "deadlineAt": "2026-12-16T18:00:00Z",
+      "currency": "AED",
+      "scenario": "SOFT_LAUNCH_REVIEW",
+      "quotaGroup": null,
+      "latestSnapshotAt": "2026-12-03T06:00:00Z"
+    },
+    {
+      "projectId": "QP-2608",
+      "projectName": "Grocery Delivery Concept Test",
+      "clientName": "Basketly",
+      "market": "Australia",
+      "marketCode": "AU",
+      "audience": "Main household grocery shoppers",
+      "fieldworkStage": "COMPLETED",
+      "targetSample": 500,
+      "expectedIncidencePct": 50,
+      "expectedLoiMinutes": 8,
+      "startAt": "2026-11-12T22:00:00Z",
+      "deadlineAt": "2026-11-24T12:00:00Z",
+      "currency": "AUD",
+      "scenario": "COMPLETED",
+      "quotaGroup": null,
+      "latestSnapshotAt": "2026-11-23T22:00:00Z"
+    }
+  ],
+  "snapshots": [
+    {
+      "projectId": "QP-2601",
+      "snapshotId": "QP-2601-S01",
+      "snapshotAt": "2026-11-27T08:00:00Z",
+      "starts": 294,
+      "grossCompletes": 95,
+      "rejectedCompletes": 2,
+      "terminates": 168,
+      "overQuotas": 3,
+      "dropouts": 21,
+      "medianLoiMinutes": 12.6,
+      "quotaCompletes": {
+        "F": 47,
+        "M": 46
+      },
+      "dataAvailability": {
+        "medianLoiMinutes": "AVAILABLE",
+        "quotaCompletes": "AVAILABLE"
+      }
+    },
+    {
+      "projectId": "QP-2601",
+      "snapshotId": "QP-2601-S02",
+      "snapshotAt": "2026-11-28T08:00:00Z",
+      "starts": 594,
+      "grossCompletes": 190,
+      "rejectedCompletes": 5,
+      "terminates": 341,
+      "overQuotas": 8,
+      "dropouts": 42,
+      "medianLoiMinutes": 12.5,
+      "quotaCompletes": {
+        "F": 94,
+        "M": 91
+      },
+      "dataAvailability": {
+        "medianLoiMinutes": "AVAILABLE",
+        "quotaCompletes": "AVAILABLE"
+      }
+    },
+    {
+      "projectId": "QP-2601",
+      "snapshotId": "QP-2601-S03",
+      "snapshotAt": "2026-11-29T08:00:00Z",
+      "starts": 872,
+      "grossCompletes": 280,
+      "rejectedCompletes": 8,
+      "terminates": 511,
+      "overQuotas": 12,
+      "dropouts": 61,
+      "medianLoiMinutes": 12.4,
+      "quotaCompletes": {
+        "F": 138,
+        "M": 134
+      },
+      "dataAvailability": {
+        "medianLoiMinutes": "AVAILABLE",
+        "quotaCompletes": "AVAILABLE"
+      }
+    },
+    {
+      "projectId": "QP-2601",
+      "snapshotId": "QP-2601-S04",
+      "snapshotAt": "2026-11-30T08:00:00Z",
+      "starts": 1167,
+      "grossCompletes": 372,
+      "rejectedCompletes": 11,
+      "terminates": 693,
+      "overQuotas": 16,
+      "dropouts": 79,
+      "medianLoiMinutes": 12.4,
+      "quotaCompletes": {
+        "F": 183,
+        "M": 178
+      },
+      "dataAvailability": {
+        "medianLoiMinutes": "AVAILABLE",
+        "quotaCompletes": "AVAILABLE"
+      }
+    },
+    {
+      "projectId": "QP-2601",
+      "snapshotId": "QP-2601-S05",
+      "snapshotAt": "2026-12-01T08:00:00Z",
+      "starts": 1458,
+      "grossCompletes": 468,
+      "rejectedCompletes": 14,
+      "terminates": 862,
+      "overQuotas": 21,
+      "dropouts": 98,
+      "medianLoiMinutes": 12.3,
+      "quotaCompletes": {
+        "F": 230,
+        "M": 224
+      },
+      "dataAvailability": {
+        "medianLoiMinutes": "AVAILABLE",
+        "quotaCompletes": "AVAILABLE"
+      }
+    },
+    {
+      "projectId": "QP-2601",
+      "snapshotId": "QP-2601-S06",
+      "snapshotAt": "2026-12-02T08:00:00Z",
+      "starts": 1749,
+      "grossCompletes": 560,
+      "rejectedCompletes": 17,
+      "terminates": 1030,
+      "overQuotas": 24,
+      "dropouts": 121,
+      "medianLoiMinutes": 12.4,
+      "quotaCompletes": {
+        "F": 275,
+        "M": 268
+      },
+      "dataAvailability": {
+        "medianLoiMinutes": "AVAILABLE",
+        "quotaCompletes": "AVAILABLE"
+      }
+    },
+    {
+      "projectId": "QP-2601",
+      "snapshotId": "QP-2601-S07",
+      "snapshotAt": "2026-12-03T08:00:00Z",
+      "starts": 2040,
+      "grossCompletes": 655,
+      "rejectedCompletes": 20,
+      "terminates": 1204,
+      "overQuotas": 27,
+      "dropouts": 144,
+      "medianLoiMinutes": 12.4,
+      "quotaCompletes": {
+        "F": 322,
+        "M": 313
+      },
+      "dataAvailability": {
+        "medianLoiMinutes": "AVAILABLE",
+        "quotaCompletes": "AVAILABLE"
+      }
+    },
+    {
+      "projectId": "QP-2602",
+      "snapshotId": "QP-2602-S01",
+      "snapshotAt": "2026-11-25T07:30:00Z",
+      "starts": 299,
+      "grossCompletes": 70,
+      "rejectedCompletes": 1,
+      "terminates": 198,
+      "overQuotas": 3,
+      "dropouts": 22,
+      "medianLoiMinutes": 15.9,
+      "quotaCompletes": null,
+      "dataAvailability": {
+        "medianLoiMinutes": "AVAILABLE",
+        "quotaCompletes": "NOT_TRACKED"
+      }
+    },
+    {
+      "projectId": "QP-2602",
+      "snapshotId": "QP-2602-S02",
+      "snapshotAt": "2026-11-26T07:30:00Z",
+      "starts": 613,
+      "grossCompletes": 140,
+      "rejectedCompletes": 3,
+      "terminates": 411,
+      "overQuotas": 6,
+      "dropouts": 43,
+      "medianLoiMinutes": 15.8,
+      "quotaCompletes": null,
+      "dataAvailability": {
+        "medianLoiMinutes": "AVAILABLE",
+        "quotaCompletes": "NOT_TRACKED"
+      }
+    },
+    {
+      "projectId": "QP-2602",
+      "snapshotId": "QP-2602-S03",
+      "snapshotAt": "2026-11-27T07:30:00Z",
+      "starts": 894,
+      "grossCompletes": 205,
+      "rejectedCompletes": 5,
+      "terminates": 606,
+      "overQuotas": 9,
+      "dropouts": 62,
+      "medianLoiMinutes": 15.9,
+      "quotaCompletes": null,
+      "dataAvailability": {
+        "medianLoiMinutes": "AVAILABLE",
+        "quotaCompletes": "NOT_TRACKED"
+      }
+    },
+    {
+      "projectId": "QP-2602",
+      "snapshotId": "QP-2602-S04",
+      "snapshotAt": "2026-11-28T07:30:00Z",
+      "starts": 1171,
+      "grossCompletes": 265,
+      "rejectedCompletes": 7,
+      "terminates": 797,
+      "overQuotas": 11,
+      "dropouts": 85,
+      "medianLoiMinutes": 15.8,
+      "quotaCompletes": null,
+      "dataAvailability": {
+        "medianLoiMinutes": "AVAILABLE",
+        "quotaCompletes": "NOT_TRACKED"
+      }
+    },
+    {
+      "projectId": "QP-2602",
+      "snapshotId": "QP-2602-S05",
+      "snapshotAt": "2026-11-29T07:30:00Z",
+      "starts": 1407,
+      "grossCompletes": 318,
+      "rejectedCompletes": 9,
+      "terminates": 962,
+      "overQuotas": 13,
+      "dropouts": 106,
+      "medianLoiMinutes": 15.7,
+      "quotaCompletes": null,
+      "dataAvailability": {
+        "medianLoiMinutes": "AVAILABLE",
+        "quotaCompletes": "NOT_TRACKED"
+      }
+    },
+    {
+      "projectId": "QP-2602",
+      "snapshotId": "QP-2602-S06",
+      "snapshotAt": "2026-11-30T07:30:00Z",
+      "starts": 1628,
+      "grossCompletes": 365,
+      "rejectedCompletes": 11,
+      "terminates": 1117,
+      "overQuotas": 15,
+      "dropouts": 120,
+      "medianLoiMinutes": 15.8,
+      "quotaCompletes": null,
+      "dataAvailability": {
+        "medianLoiMinutes": "AVAILABLE",
+        "quotaCompletes": "NOT_TRACKED"
+      }
+    },
+    {
+      "projectId": "QP-2602",
+      "snapshotId": "QP-2602-S07",
+      "snapshotAt": "2026-12-01T07:30:00Z",
+      "starts": 1837,
+      "grossCompletes": 410,
+      "rejectedCompletes": 13,
+      "terminates": 1261,
+      "overQuotas": 17,
+      "dropouts": 136,
+      "medianLoiMinutes": 15.8,
+      "quotaCompletes": null,
+      "dataAvailability": {
+        "medianLoiMinutes": "AVAILABLE",
+        "quotaCompletes": "NOT_TRACKED"
+      }
+    },
+    {
+      "projectId": "QP-2602",
+      "snapshotId": "QP-2602-S08",
+      "snapshotAt": "2026-12-02T07:30:00Z",
+      "starts": 2043,
+      "grossCompletes": 452,
+      "rejectedCompletes": 15,
+      "terminates": 1404,
+      "overQuotas": 20,
+      "dropouts": 154,
+      "medianLoiMinutes": 15.8,
+      "quotaCompletes": null,
+      "dataAvailability": {
+        "medianLoiMinutes": "AVAILABLE",
+        "quotaCompletes": "NOT_TRACKED"
+      }
+    },
+    {
+      "projectId": "QP-2602",
+      "snapshotId": "QP-2602-S09",
+      "snapshotAt": "2026-12-03T07:30:00Z",
+      "starts": 2233,
+      "grossCompletes": 492,
+      "rejectedCompletes": 17,
+      "terminates": 1539,
+      "overQuotas": 22,
+      "dropouts": 171,
+      "medianLoiMinutes": 15.8,
+      "quotaCompletes": null,
+      "dataAvailability": {
+        "medianLoiMinutes": "AVAILABLE",
+        "quotaCompletes": "NOT_TRACKED"
+      }
+    },
+    {
+      "projectId": "QP-2603",
+      "snapshotId": "QP-2603-S01",
+      "snapshotAt": "2026-11-26T13:00:00Z",
+      "starts": 202,
+      "grossCompletes": 38,
+      "rejectedCompletes": 0,
+      "terminates": 141,
+      "overQuotas": 2,
+      "dropouts": 12,
+      "medianLoiMinutes": 18.8,
+      "quotaCompletes": null,
+      "dataAvailability": {
+        "medianLoiMinutes": "AVAILABLE",
+        "quotaCompletes": "NOT_TRACKED"
+      }
+    },
+    {
+      "projectId": "QP-2603",
+      "snapshotId": "QP-2603-S02",
+      "snapshotAt": "2026-11-27T13:00:00Z",
+      "starts": 400,
+      "grossCompletes": 74,
+      "rejectedCompletes": 1,
+      "terminates": 283,
+      "overQuotas": 4,
+      "dropouts": 28,
+      "medianLoiMinutes": 18.9,
+      "quotaCompletes": null,
+      "dataAvailability": {
+        "medianLoiMinutes": "AVAILABLE",
+        "quotaCompletes": "NOT_TRACKED"
+      }
+    },
+    {
+      "projectId": "QP-2603",
+      "snapshotId": "QP-2603-S03",
+      "snapshotAt": "2026-11-28T13:00:00Z",
+      "starts": 598,
+      "grossCompletes": 108,
+      "rejectedCompletes": 2,
+      "terminates": 437,
+      "overQuotas": 5,
+      "dropouts": 43,
+      "medianLoiMinutes": 19,
+      "quotaCompletes": null,
+      "dataAvailability": {
+        "medianLoiMinutes": "AVAILABLE",
+        "quotaCompletes": "NOT_TRACKED"
+      }
+    },
+    {
+      "projectId": "QP-2603",
+      "snapshotId": "QP-2603-S04",
+      "snapshotAt": "2026-11-29T13:00:00Z",
+      "starts": 830,
+      "grossCompletes": 140,
+      "rejectedCompletes": 3,
+      "terminates": 618,
+      "overQuotas": 6,
+      "dropouts": 58,
+      "medianLoiMinutes": 19.1,
+      "quotaCompletes": null,
+      "dataAvailability": {
+        "medianLoiMinutes": "AVAILABLE",
+        "quotaCompletes": "NOT_TRACKED"
+      }
+    },
+    {
+      "projectId": "QP-2603",
+      "snapshotId": "QP-2603-S05",
+      "snapshotAt": "2026-11-30T13:00:00Z",
+      "starts": 1076,
+      "grossCompletes": 168,
+      "rejectedCompletes": 4,
+      "terminates": 819,
+      "overQuotas": 8,
+      "dropouts": 76,
+      "medianLoiMinutes": 19,
+      "quotaCompletes": null,
+      "dataAvailability": {
+        "medianLoiMinutes": "AVAILABLE",
+        "quotaCompletes": "NOT_TRACKED"
+      }
+    },
+    {
+      "projectId": "QP-2603",
+      "snapshotId": "QP-2603-S06",
+      "snapshotAt": "2026-12-01T13:00:00Z",
+      "starts": 1342,
+      "grossCompletes": 193,
+      "rejectedCompletes": 4,
+      "terminates": 1043,
+      "overQuotas": 9,
+      "dropouts": 92,
+      "medianLoiMinutes": 19.1,
+      "quotaCompletes": null,
+      "dataAvailability": {
+        "medianLoiMinutes": "AVAILABLE",
+        "quotaCompletes": "NOT_TRACKED"
+      }
+    },
+    {
+      "projectId": "QP-2603",
+      "snapshotId": "QP-2603-S07",
+      "snapshotAt": "2026-12-02T13:00:00Z",
+      "starts": 1651,
+      "grossCompletes": 215,
+      "rejectedCompletes": 5,
+      "terminates": 1300,
+      "overQuotas": 10,
+      "dropouts": 115,
+      "medianLoiMinutes": 19,
+      "quotaCompletes": null,
+      "dataAvailability": {
+        "medianLoiMinutes": "AVAILABLE",
+        "quotaCompletes": "NOT_TRACKED"
+      }
+    },
+    {
+      "projectId": "QP-2604",
+      "snapshotId": "QP-2604-S01",
+      "snapshotAt": "2026-11-28T05:00:00Z",
+      "starts": 363,
+      "grossCompletes": 150,
+      "rejectedCompletes": 3,
+      "terminates": 173,
+      "overQuotas": 8,
+      "dropouts": 20,
+      "medianLoiMinutes": 10.4,
+      "quotaCompletes": {
+        "A18_34": 69,
+        "A35_54": 60,
+        "A55P": 18
+      },
+      "dataAvailability": {
+        "medianLoiMinutes": "AVAILABLE",
+        "quotaCompletes": "AVAILABLE"
+      }
+    },
+    {
+      "projectId": "QP-2604",
+      "snapshotId": "QP-2604-S02",
+      "snapshotAt": "2026-11-29T05:00:00Z",
+      "starts": 728,
+      "grossCompletes": 300,
+      "rejectedCompletes": 6,
+      "terminates": 354,
+      "overQuotas": 17,
+      "dropouts": 50,
+      "medianLoiMinutes": 10.3,
+      "quotaCompletes": {
+        "A18_34": 139,
+        "A35_54": 120,
+        "A55P": 35
+      },
+      "dataAvailability": {
+        "medianLoiMinutes": "AVAILABLE",
+        "quotaCompletes": "AVAILABLE"
+      }
+    },
+    {
+      "projectId": "QP-2604",
+      "snapshotId": "QP-2604-S03",
+      "snapshotAt": "2026-11-30T05:00:00Z",
+      "starts": 1083,
+      "grossCompletes": 445,
+      "rejectedCompletes": 9,
+      "terminates": 538,
+      "overQuotas": 22,
+      "dropouts": 73,
+      "medianLoiMinutes": 10.3,
+      "quotaCompletes": {
+        "A18_34": 206,
+        "A35_54": 178,
+        "A55P": 52
+      },
+      "dataAvailability": {
+        "medianLoiMinutes": "AVAILABLE",
+        "quotaCompletes": "AVAILABLE"
+      }
+    },
+    {
+      "projectId": "QP-2604",
+      "snapshotId": "QP-2604-S04",
+      "snapshotAt": "2026-12-01T05:00:00Z",
+      "starts": 1437,
+      "grossCompletes": 590,
+      "rejectedCompletes": 12,
+      "terminates": 715,
+      "overQuotas": 30,
+      "dropouts": 95,
+      "medianLoiMinutes": 10.2,
+      "quotaCompletes": {
+        "A18_34": 273,
+        "A35_54": 236,
+        "A55P": 69
+      },
+      "dataAvailability": {
+        "medianLoiMinutes": "AVAILABLE",
+        "quotaCompletes": "AVAILABLE"
+      }
+    },
+    {
+      "projectId": "QP-2604",
+      "snapshotId": "QP-2604-S05",
+      "snapshotAt": "2026-12-02T05:00:00Z",
+      "starts": 1787,
+      "grossCompletes": 730,
+      "rejectedCompletes": 15,
+      "terminates": 882,
+      "overQuotas": 36,
+      "dropouts": 125,
+      "medianLoiMinutes": 10.3,
+      "quotaCompletes": {
+        "A18_34": 338,
+        "A35_54": 291,
+        "A55P": 86
+      },
+      "dataAvailability": {
+        "medianLoiMinutes": "AVAILABLE",
+        "quotaCompletes": "AVAILABLE"
+      }
+    },
+    {
+      "projectId": "QP-2604",
+      "snapshotId": "QP-2604-S06",
+      "snapshotAt": "2026-12-03T05:00:00Z",
+      "starts": 2106,
+      "grossCompletes": 865,
+      "rejectedCompletes": 18,
+      "terminates": 1045,
+      "overQuotas": 41,
+      "dropouts": 151,
+      "medianLoiMinutes": 10.3,
+      "quotaCompletes": {
+        "A18_34": 400,
+        "A35_54": 345,
+        "A55P": 102
+      },
+      "dataAvailability": {
+        "medianLoiMinutes": "AVAILABLE",
+        "quotaCompletes": "AVAILABLE"
+      }
+    },
+    {
+      "projectId": "QP-2605",
+      "snapshotId": "QP-2605-S01",
+      "snapshotAt": "2026-11-26T12:00:00Z",
+      "starts": 219,
+      "grossCompletes": 80,
+      "rejectedCompletes": 2,
+      "terminates": 114,
+      "overQuotas": 2,
+      "dropouts": 17,
+      "medianLoiMinutes": 11.6,
+      "quotaCompletes": null,
+      "dataAvailability": {
+        "medianLoiMinutes": "AVAILABLE",
+        "quotaCompletes": "NOT_TRACKED"
+      }
+    },
+    {
+      "projectId": "QP-2605",
+      "snapshotId": "QP-2605-S02",
+      "snapshotAt": "2026-11-27T12:00:00Z",
+      "starts": 452,
+      "grossCompletes": 165,
+      "rejectedCompletes": 6,
+      "terminates": 241,
+      "overQuotas": 6,
+      "dropouts": 36,
+      "medianLoiMinutes": 11.4,
+      "quotaCompletes": null,
+      "dataAvailability": {
+        "medianLoiMinutes": "AVAILABLE",
+        "quotaCompletes": "NOT_TRACKED"
+      }
+    },
+    {
+      "projectId": "QP-2605",
+      "snapshotId": "QP-2605-S03",
+      "snapshotAt": "2026-11-28T12:00:00Z",
+      "starts": 689,
+      "grossCompletes": 250,
+      "rejectedCompletes": 12,
+      "terminates": 368,
+      "overQuotas": 11,
+      "dropouts": 57,
+      "medianLoiMinutes": 11.2,
+      "quotaCompletes": null,
+      "dataAvailability": {
+        "medianLoiMinutes": "AVAILABLE",
+        "quotaCompletes": "NOT_TRACKED"
+      }
+    },
+    {
+      "projectId": "QP-2605",
+      "snapshotId": "QP-2605-S04",
+      "snapshotAt": "2026-11-29T12:00:00Z",
+      "starts": 922,
+      "grossCompletes": 330,
+      "rejectedCompletes": 20,
+      "terminates": 495,
+      "overQuotas": 14,
+      "dropouts": 74,
+      "medianLoiMinutes": 11.1,
+      "quotaCompletes": null,
+      "dataAvailability": {
+        "medianLoiMinutes": "AVAILABLE",
+        "quotaCompletes": "NOT_TRACKED"
+      }
+    },
+    {
+      "projectId": "QP-2605",
+      "snapshotId": "QP-2605-S05",
+      "snapshotAt": "2026-11-30T12:00:00Z",
+      "starts": 1128,
+      "grossCompletes": 405,
+      "rejectedCompletes": 30,
+      "terminates": 610,
+      "overQuotas": 16,
+      "dropouts": 93,
+      "medianLoiMinutes": 11,
+      "quotaCompletes": null,
+      "dataAvailability": {
+        "medianLoiMinutes": "AVAILABLE",
+        "quotaCompletes": "NOT_TRACKED"
+      }
+    },
+    {
+      "projectId": "QP-2605",
+      "snapshotId": "QP-2605-S06",
+      "snapshotAt": "2026-12-01T12:00:00Z",
+      "starts": 1304,
+      "grossCompletes": 470,
+      "rejectedCompletes": 100,
+      "terminates": 704,
+      "overQuotas": 18,
+      "dropouts": 108,
+      "medianLoiMinutes": 11,
+      "quotaCompletes": null,
+      "dataAvailability": {
+        "medianLoiMinutes": "AVAILABLE",
+        "quotaCompletes": "NOT_TRACKED"
+      }
+    },
+    {
+      "projectId": "QP-2605",
+      "snapshotId": "QP-2605-S07",
+      "snapshotAt": "2026-12-02T12:00:00Z",
+      "starts": 1481,
+      "grossCompletes": 530,
+      "rejectedCompletes": 108,
+      "terminates": 795,
+      "overQuotas": 22,
+      "dropouts": 121,
+      "medianLoiMinutes": 11,
+      "quotaCompletes": null,
+      "dataAvailability": {
+        "medianLoiMinutes": "AVAILABLE",
+        "quotaCompletes": "NOT_TRACKED"
+      }
+    },
+    {
+      "projectId": "QP-2606",
+      "snapshotId": "QP-2606-S01",
+      "snapshotAt": "2026-11-23T11:00:00Z",
+      "starts": 203,
+      "grossCompletes": 55,
+      "rejectedCompletes": 1,
+      "terminates": 123,
+      "overQuotas": 3,
+      "dropouts": 14,
+      "medianLoiMinutes": 16.5,
+      "quotaCompletes": null,
+      "dataAvailability": {
+        "medianLoiMinutes": "AVAILABLE",
+        "quotaCompletes": "NOT_TRACKED"
+      }
+    },
+    {
+      "projectId": "QP-2606",
+      "snapshotId": "QP-2606-S02",
+      "snapshotAt": "2026-11-24T11:00:00Z",
+      "starts": 408,
+      "grossCompletes": 112,
+      "rejectedCompletes": 2,
+      "terminates": 256,
+      "overQuotas": 5,
+      "dropouts": 26,
+      "medianLoiMinutes": 16.4,
+      "quotaCompletes": null,
+      "dataAvailability": {
+        "medianLoiMinutes": "AVAILABLE",
+        "quotaCompletes": "NOT_TRACKED"
+      }
+    },
+    {
+      "projectId": "QP-2606",
+      "snapshotId": "QP-2606-S03",
+      "snapshotAt": "2026-11-25T11:00:00Z",
+      "starts": 619,
+      "grossCompletes": 170,
+      "rejectedCompletes": 4,
+      "terminates": 391,
+      "overQuotas": 7,
+      "dropouts": 44,
+      "medianLoiMinutes": 16.4,
+      "quotaCompletes": null,
+      "dataAvailability": {
+        "medianLoiMinutes": "AVAILABLE",
+        "quotaCompletes": "NOT_TRACKED"
+      }
+    },
+    {
+      "projectId": "QP-2606",
+      "snapshotId": "QP-2606-S04",
+      "snapshotAt": "2026-11-26T11:00:00Z",
+      "starts": 830,
+      "grossCompletes": 226,
+      "rejectedCompletes": 6,
+      "terminates": 528,
+      "overQuotas": 9,
+      "dropouts": 59,
+      "medianLoiMinutes": 16.3,
+      "quotaCompletes": null,
+      "dataAvailability": {
+        "medianLoiMinutes": "AVAILABLE",
+        "quotaCompletes": "NOT_TRACKED"
+      }
+    },
+    {
+      "projectId": "QP-2606",
+      "snapshotId": "QP-2606-S05",
+      "snapshotAt": "2026-11-27T11:00:00Z",
+      "starts": 1050,
+      "grossCompletes": 284,
+      "rejectedCompletes": 8,
+      "terminates": 664,
+      "overQuotas": 12,
+      "dropouts": 77,
+      "medianLoiMinutes": null,
+      "quotaCompletes": null,
+      "dataAvailability": {
+        "medianLoiMinutes": "NOT_REPORTED",
+        "quotaCompletes": "NOT_TRACKED"
+      }
+    },
+    {
+      "projectId": "QP-2606",
+      "snapshotId": "QP-2606-S06",
+      "snapshotAt": "2026-11-28T11:00:00Z",
+      "starts": 1252,
+      "grossCompletes": 340,
+      "rejectedCompletes": 10,
+      "terminates": 796,
+      "overQuotas": 15,
+      "dropouts": 90,
+      "medianLoiMinutes": null,
+      "quotaCompletes": null,
+      "dataAvailability": {
+        "medianLoiMinutes": "NOT_REPORTED",
+        "quotaCompletes": "NOT_TRACKED"
+      }
+    },
+    {
+      "projectId": "QP-2606",
+      "snapshotId": "QP-2606-S07",
+      "snapshotAt": "2026-11-29T11:00:00Z",
+      "starts": 1460,
+      "grossCompletes": 398,
+      "rejectedCompletes": 12,
+      "terminates": 936,
+      "overQuotas": 18,
+      "dropouts": 103,
+      "medianLoiMinutes": null,
+      "quotaCompletes": null,
+      "dataAvailability": {
+        "medianLoiMinutes": "NOT_REPORTED",
+        "quotaCompletes": "NOT_TRACKED"
+      }
+    },
+    {
+      "projectId": "QP-2607",
+      "snapshotId": "QP-2607-S01",
+      "snapshotAt": "2026-12-02T14:00:00Z",
+      "starts": 158,
+      "grossCompletes": 14,
+      "rejectedCompletes": 0,
+      "terminates": 126,
+      "overQuotas": 0,
+      "dropouts": 11,
+      "medianLoiMinutes": 19.8,
+      "quotaCompletes": null,
+      "dataAvailability": {
+        "medianLoiMinutes": "AVAILABLE",
+        "quotaCompletes": "NOT_TRACKED"
+      }
+    },
+    {
+      "projectId": "QP-2607",
+      "snapshotId": "QP-2607-S02",
+      "snapshotAt": "2026-12-02T22:00:00Z",
+      "starts": 338,
+      "grossCompletes": 31,
+      "rejectedCompletes": 1,
+      "terminates": 280,
+      "overQuotas": 1,
+      "dropouts": 23,
+      "medianLoiMinutes": 19.6,
+      "quotaCompletes": null,
+      "dataAvailability": {
+        "medianLoiMinutes": "AVAILABLE",
+        "quotaCompletes": "NOT_TRACKED"
+      }
+    },
+    {
+      "projectId": "QP-2607",
+      "snapshotId": "QP-2607-S03",
+      "snapshotAt": "2026-12-03T06:00:00Z",
+      "starts": 577,
+      "grossCompletes": 52,
+      "rejectedCompletes": 2,
+      "terminates": 471,
+      "overQuotas": 2,
+      "dropouts": 44,
+      "medianLoiMinutes": 19.5,
+      "quotaCompletes": null,
+      "dataAvailability": {
+        "medianLoiMinutes": "AVAILABLE",
+        "quotaCompletes": "NOT_TRACKED"
+      }
+    },
+    {
+      "projectId": "QP-2608",
+      "snapshotId": "QP-2608-S01",
+      "snapshotAt": "2026-11-14T22:00:00Z",
+      "starts": 201,
+      "grossCompletes": 90,
+      "rejectedCompletes": 2,
+      "terminates": 85,
+      "overQuotas": 4,
+      "dropouts": 12,
+      "medianLoiMinutes": 8.3,
+      "quotaCompletes": null,
+      "dataAvailability": {
+        "medianLoiMinutes": "AVAILABLE",
+        "quotaCompletes": "NOT_TRACKED"
+      }
+    },
+    {
+      "projectId": "QP-2608",
+      "snapshotId": "QP-2608-S02",
+      "snapshotAt": "2026-11-16T22:00:00Z",
+      "starts": 474,
+      "grossCompletes": 210,
+      "rejectedCompletes": 5,
+      "terminates": 206,
+      "overQuotas": 8,
+      "dropouts": 36,
+      "medianLoiMinutes": 8.2,
+      "quotaCompletes": null,
+      "dataAvailability": {
+        "medianLoiMinutes": "AVAILABLE",
+        "quotaCompletes": "NOT_TRACKED"
+      }
+    },
+    {
+      "projectId": "QP-2608",
+      "snapshotId": "QP-2608-S03",
+      "snapshotAt": "2026-11-18T22:00:00Z",
+      "starts": 732,
+      "grossCompletes": 330,
+      "rejectedCompletes": 8,
+      "terminates": 324,
+      "overQuotas": 13,
+      "dropouts": 55,
+      "medianLoiMinutes": 8.2,
+      "quotaCompletes": null,
+      "dataAvailability": {
+        "medianLoiMinutes": "AVAILABLE",
+        "quotaCompletes": "NOT_TRACKED"
+      }
+    },
+    {
+      "projectId": "QP-2608",
+      "snapshotId": "QP-2608-S04",
+      "snapshotAt": "2026-11-20T22:00:00Z",
+      "starts": 981,
+      "grossCompletes": 440,
+      "rejectedCompletes": 12,
+      "terminates": 437,
+      "overQuotas": 18,
+      "dropouts": 77,
+      "medianLoiMinutes": 8.2,
+      "quotaCompletes": null,
+      "dataAvailability": {
+        "medianLoiMinutes": "AVAILABLE",
+        "quotaCompletes": "NOT_TRACKED"
+      }
+    },
+    {
+      "projectId": "QP-2608",
+      "snapshotId": "QP-2608-S05",
+      "snapshotAt": "2026-11-22T22:00:00Z",
+      "starts": 1134,
+      "grossCompletes": 510,
+      "rejectedCompletes": 16,
+      "terminates": 508,
+      "overQuotas": 21,
+      "dropouts": 86,
+      "medianLoiMinutes": 8.2,
+      "quotaCompletes": null,
+      "dataAvailability": {
+        "medianLoiMinutes": "AVAILABLE",
+        "quotaCompletes": "NOT_TRACKED"
+      }
+    },
+    {
+      "projectId": "QP-2608",
+      "snapshotId": "QP-2608-S06",
+      "snapshotAt": "2026-11-23T22:00:00Z",
+      "starts": 1169,
+      "grossCompletes": 530,
+      "rejectedCompletes": 18,
+      "terminates": 528,
+      "overQuotas": 22,
+      "dropouts": 89,
+      "medianLoiMinutes": 8.2,
+      "quotaCompletes": null,
+      "dataAvailability": {
+        "medianLoiMinutes": "AVAILABLE",
+        "quotaCompletes": "NOT_TRACKED"
+      }
+    }
+  ]
+}
