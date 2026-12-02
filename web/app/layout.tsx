@@ -1,7 +1,8 @@
 import type { Metadata, Viewport } from "next";
-import type { ReactNode } from "react";
+import { Suspense, type ReactNode } from "react";
 import { ConnectionStatus } from "@/components/ConnectionStatus";
 import { MobileNav, Sidebar } from "@/components/Navigation";
+import { RuntimeBar } from "@/components/RuntimeBar";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -28,6 +29,9 @@ export default function RootLayout({ children }: { children: ReactNode }) {
             </p>
             <ConnectionStatus />
           </div>
+          <Suspense fallback={null}>
+            <RuntimeBar />
+          </Suspense>
           <main id="main" className="mx-auto w-full max-w-[1400px] px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
             {children}
           </main>

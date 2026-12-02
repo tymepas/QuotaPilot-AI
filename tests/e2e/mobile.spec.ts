@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { expectNoHorizontalOverflow, FIXTURE, screenshotPath } from "./helpers";
+import { expectNoHorizontalOverflow, fillRegistration, FIXTURE, screenshotPath, signIn } from "./helpers";
 
 test.describe("Mobile layout", () => {
   test("Command Centre is usable without horizontal overflow", async ({ page }) => {
@@ -52,5 +52,32 @@ test.describe("Mobile layout", () => {
     // The snapshot table scrolls inside its own container; the page itself does not.
     await expectNoHorizontalOverflow(page);
     await page.screenshot({ path: screenshotPath("mobile-project-detail"), fullPage: true });
+  });
+
+  test("quota groups, vendors and the runtime bar fit the viewport", async ({ page }) => {
+    await page.goto("/projects/QP-2604");
+    await expect(page.getByTestId("quota-group-age-band").getByTestId("quota-cell-A55P")).toContainText("102 / 240");
+    await expect(page.getByTestId("vendor-panel")).toBeVisible();
+    await expect(page.getByTestId("runtime-mode")).toHaveAttribute("data-clock", "TEST_CLOCK");
+    await expect(page.getByTestId("changes-status")).toHaveText("Read-only");
+    await expectNoHorizontalOverflow(page);
+    await page.screenshot({ path: screenshotPath("mobile-quota-and-vendors"), fullPage: true });
+  });
+
+  test("sign-in and the registration form are usable on a phone", async ({ page }) => {
+    await signIn(page, "/projects/new");
+    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+    await expectNoHorizontalOverflow(page);
+    await fillRegistration(page);
+    await page.getByTestId("preview-button").click();
+    await expect(page.getByTestId("preview-panel")).toHaveAttribute("data-valid", "true");
+    // Read-only instance: the change can be previewed but not saved.
+    await expect(page.getByTestId("confirm-button")).toBeDisabled();
+    await expectNoHorizontalOverflow(page);
+    await page.screenshot({ path: screenshotPath("mobile-registration-preview"), fullPage: true });
+
+    await page.goto("/import");
+    await expect(page.getByTestId("import-text")).toBeVisible();
+    await expectNoHorizontalOverflow(page);
   });
 });

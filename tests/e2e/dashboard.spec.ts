@@ -27,6 +27,8 @@ test.describe("Command Centre", () => {
     const nav = page.getByRole("navigation", { name: "Main" });
     await expect(nav.getByRole("link", { name: "Command Centre" })).toHaveAttribute("aria-current", "page");
     await expect(nav.getByRole("link", { name: "Project Monitoring" })).toBeVisible();
+    await expect(nav.getByRole("link", { name: "Register Project" })).toHaveAttribute("href", "/projects/new");
+    await expect(nav.getByRole("link", { name: "Import Data" })).toHaveAttribute("href", "/import");
     // Later-phase modules are labelled as planned and are not links.
     await expect(nav.getByText("Recovery Engine")).toBeVisible();
     await expect(nav.getByRole("link", { name: /Recovery Engine|AI Fieldwork Copilot|Quota Intelligence/ })).toHaveCount(0);
@@ -34,7 +36,7 @@ test.describe("Command Centre", () => {
     // The status indicator reports a real Graft call and a real MCP tools/list.
     const status = page.getByTestId("connection-status");
     await expect(status).toHaveAttribute("data-state", "connected");
-    await expect(status).toContainText("Graft + MCP (6 tools)");
+    await expect(status).toContainText("Graft + MCP (19 tools)");
     await expect(page.getByText("Synthetic demonstration data")).toBeVisible();
   });
 
@@ -62,7 +64,11 @@ test.describe("Command Centre", () => {
     await expect(page.getByTestId("kpi-attention")).toHaveText("4");
     await expect(page.getByTestId("kpi-completion-pct")).toHaveText("57.1%");
     await expect(page.getByTestId("reference-time")).toHaveText(FIXTURE.referenceTime);
-    await expect(page.getByTestId("portfolio-freshness")).toContainText("6 fresh, 0 aging, 1 stale, 0 without data");
+    await expect(page.getByTestId("portfolio-freshness")).toContainText("6 fresh, 0 overdue, 1 stale, 0 without data");
+    // The clock is named: a fixed test or demo clock is never presented as live time.
+    await expect(page.getByTestId("reference-clock-mode")).toHaveAttribute("data-clock", "TEST_CLOCK");
+    // Stale projects stay in the totals, with their share stated beside the total.
+    await expect(page.getByTestId("kpi-stale-share")).toContainText("Includes 314 (13.8%) from 1");
     for (const [level, expected] of Object.entries({
       CRITICAL: "1", AT_RISK: "2", INSUFFICIENT_DATA: "1", SOFT_LAUNCH_REVIEW: "1", WATCH: "1", ON_TRACK: "1", COMPLETED: "1",
     })) {

@@ -9,16 +9,18 @@
 //
 //   npm run gateway:start
 //   npm run graft:sync
+//   npm run graft:sync -- --instance test   read the coordinates from the isolated test instance instead
 
 import { execSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { ROOT, gatewayConfig } from "./lib/env.mjs";
 
-const config = gatewayConfig();
+const instanceIndex = process.argv.indexOf("--instance");
+const config = gatewayConfig(instanceIndex >= 0 ? process.argv[instanceIndex + 1] : "demo");
 const fail = (message) => { console.error(`[graft-sync] ${message}`); process.exit(1); };
 
-if (!fs.existsSync(config.logFile)) fail("logs/gateway.log not found. Start the Gateway first: npm run gateway:start");
+if (!fs.existsSync(config.logFile)) fail(`${path.relative(ROOT, config.logFile)} not found. Start the Gateway first: npm run gateway:start`);
 const log = fs.readFileSync(config.logFile, "utf8");
 const match = /npm install --registry (https:\/\/grft\.dev\/[A-Za-z0-9_-]+) (@graft\/[a-z0-9._-]+)@(\d+\.\d+\.\d+[A-Za-z0-9.+-]*)/.exec(log);
 if (!match) fail("The Gateway log has no npm install command yet. Wait for \"Your module is ready to connect\", then retry.");

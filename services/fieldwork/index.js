@@ -2,63 +2,101 @@
 /**
  * QuotaPilot AI fieldwork backend.
  *
- * A plain JavaScript class. Its public static methods are the whole contract:
- * GraftCode Gateway discovers them from package.json and serves each one both as a
- * generated Graft method and as a native MCP tool. There is no server, route, schema
- * or MCP code in this file.
+ * Plain JavaScript classes. Their public static methods are the whole contract: GraftCode
+ * Gateway discovers them from package.json and serves each one both as a generated Graft
+ * method and as a native MCP tool. There is no server, route, schema or MCP code here.
  *
- * Phase 0 is READ-ONLY: no method changes data.
+ *   FieldworkService      reads and previews. Never changes data.
+ *   FieldworkOperations   mutations. Every one is denied unless it carries a valid, signed,
+ *                         single-use operator grant minted by the trusted web server
+ *                         (see src/auth.js). The Gateway itself authenticates nobody, so
+ *                         the decision is made here, inside each mutation.
  *
- * Every method returns the same envelope, as JSON text (the Gateway types JavaScript
- * values as string | integer | number, so structured results cross it as JSON):
+ * The service monitors surveys that are ALREADY in fieldwork. "Registering" a project only
+ * starts monitoring it. Nothing here scripts, hosts, creates or launches a survey.
+ *
+ * Every method returns the same envelope, as JSON text (the Gateway types JavaScript values
+ * as string | integer | number, so structured values cross it as JSON text):
  *   success: { ok: true,  data: {...}, meta: {...} }
- *   failure: { ok: false, error: { code, message }, meta: {...} }
+ *   failure: { ok: false, error: { code, message, details? }, meta: {...} }
  *
  * All records are SYNTHETIC demonstration data.
  */
-const { RULES } = require('./src/rules');
+const crypto = require('node:crypto');
+const { RULES, RISK_LABELS, STAGES, INCIDENCE_POLICIES, THRESHOLD_UNITS, OVERRIDE_BOUNDS } = require('./src/rules');
 const { parseTimestamp, CalculationError } = require('./src/calculations');
-const { ServiceError, loadDataset } = require('./src/dataset');
+const store = require('./src/store');
+const model = require('./src/model');
+const csv = require('./src/csv');
+const auth = require('./src/auth');
+const ingest = require('./src/ingest');
 const performance = require('./src/performance');
 const pkg = require('./package.json');
 
-const PROJECT_ID_PATTERN = /^[A-Z]{2,4}-\d{3,6}$/;
+const { ServiceError } = store;
+const MAX_PAYLOAD_BYTES = 256 * 1024;
+const MAX_LISTED_PROBLEMS = 200;
+const toIso = (ms) => new Date(ms).toISOString().replace('.000Z', 'Z');
+
+const READ_METHODS = [
+  'getServiceHealth', 'getPortfolioOverview', 'listProjects', 'getProjectDetails', 'getProjectSnapshots', 'getProjectPerformance',
+  'getProjectVendors', 'getAuditTrail', 'getRegistrationOptions', 'listImportTemplates', 'getImportTemplate',
+];
+const PREVIEW_METHODS = ['previewProjectRegistration', 'previewSnapshot', 'previewCsvImport'];
+const WRITE_METHODS = ['registerProject', 'recordSnapshot', 'importCsv', 'recordSoftLaunchReview', 'updateFieldworkStage'];
 
 /**
- * Reference clock. Default: the dataset's own referenceTime, so the synthetic demo
- * and every test see the same "now". QUOTAPILOT_CLOCK=system uses the real clock.
+ * The reference clock is decided by the runtime mode and is never guessed:
+ *   demo         fixed: the dataset's own referenceTime, so the demo always tells one story
+ *   test         deterministic: QUOTAPILOT_TEST_NOW when injected, else the dataset's referenceTime
+ *   operational  the real system clock
+ * Ingestion time (recordedAt) and grant expiry always use the real system clock.
  */
-function resolveClock(dataset) {
-  if ((process.env.QUOTAPILOT_CLOCK || '').trim().toLowerCase() === 'system') {
-    return { mode: 'SYSTEM', nowMs: Date.now() };
+function resolveClock(dataset, mode) {
+  if (mode === 'operational') return { mode: 'SYSTEM', nowMs: Date.now() };
+  if (mode === 'test') {
+    const injected = (process.env.QUOTAPILOT_TEST_NOW || '').trim();
+    return { mode: 'TEST_CLOCK', nowMs: parseTimestamp(injected || dataset.referenceTime, injected ? 'QUOTAPILOT_TEST_NOW' : 'referenceTime') };
   }
-  return { mode: 'DATASET_REFERENCE_TIME', nowMs: parseTimestamp(dataset.referenceTime, 'referenceTime') };
+  return { mode: 'DEMO_REFERENCE_TIME', nowMs: parseTimestamp(dataset.referenceTime, 'referenceTime') };
 }
 
-function buildMeta(clock) {
+/** Everything a call needs: the validated dataset, the store it came from and the clock. */
+function open() {
+  const { dataset, source, store: location } = store.loadDataset();
+  const clock = resolveClock(dataset, location.mode);
+  return { dataset, source, location, clock, nowMs: clock.nowMs };
+}
+
+function buildMeta(ctx) {
   return {
     service: pkg.name,
     serviceVersion: pkg.version,
     synthetic: true,
-    clockMode: clock ? clock.mode : null,
-    referenceTime: clock ? new Date(clock.nowMs).toISOString().replace('.000Z', 'Z') : null,
+    mode: ctx ? ctx.location.mode : null,
+    storeKind: ctx ? ctx.location.kind : null,
+    clockMode: ctx ? ctx.clock.mode : null,
+    referenceTime: ctx ? toIso(ctx.clock.nowMs) : null,
+    revision: ctx ? ctx.dataset.revision : null,
   };
+}
+
+function failure(err, ctx) {
+  const known = err instanceof ServiceError || err instanceof CalculationError;
+  const error = known
+    ? { code: err.code, message: err.message, ...(err.details ? { details: err.details } : {}) }
+    : { code: 'INTERNAL_ERROR', message: 'The fieldwork service failed unexpectedly.' };
+  return JSON.stringify({ ok: false, error, meta: buildMeta(ctx) });
 }
 
 /** Runs one read-only operation and wraps its result or failure in the JSON envelope. */
 function respond(operation) {
-  let clock = null;
+  let ctx = null;
   try {
-    const { dataset, source } = loadDataset();
-    clock = resolveClock(dataset);
-    const data = operation({ dataset, source, nowMs: clock.nowMs, clock });
-    return JSON.stringify({ ok: true, data, meta: buildMeta(clock) });
+    ctx = open();
+    return JSON.stringify({ ok: true, data: operation(ctx), meta: buildMeta(ctx) });
   } catch (err) {
-    const known = err instanceof ServiceError || err instanceof CalculationError;
-    const error = known
-      ? { code: err.code, message: err.message }
-      : { code: 'INTERNAL_ERROR', message: 'The fieldwork service failed unexpectedly.' };
-    return JSON.stringify({ ok: false, error, meta: buildMeta(clock) });
+    return failure(err, ctx);
   }
 }
 
@@ -67,7 +105,7 @@ function findProject(dataset, projectId) {
     throw new ServiceError('INVALID_INPUT', 'projectId is required, for example QP-2601.');
   }
   const id = projectId.trim().toUpperCase();
-  if (!PROJECT_ID_PATTERN.test(id)) {
+  if (!model.PROJECT_ID_PATTERN.test(id)) {
     throw new ServiceError('INVALID_INPUT', 'projectId must look like QP-2601.');
   }
   const project = dataset.projects.find((p) => p.projectId === id);
@@ -75,35 +113,184 @@ function findProject(dataset, projectId) {
   return project;
 }
 
+/** Parses a JSON object argument. The Gateway carries structured input as JSON text. */
+function parsePayload(text) {
+  if (typeof text !== 'string' || text.trim() === '') throw new ServiceError('INVALID_INPUT', 'A JSON payload is required.');
+  if (Buffer.byteLength(text, 'utf8') > MAX_PAYLOAD_BYTES) throw new ServiceError('PAYLOAD_TOO_LARGE', 'The payload is larger than 256 KB.');
+  let value;
+  try {
+    value = JSON.parse(text);
+  } catch {
+    throw new ServiceError('INVALID_INPUT', 'The payload is not valid JSON.');
+  }
+  if (!value || typeof value !== 'object' || Array.isArray(value)) throw new ServiceError('INVALID_INPUT', 'The payload must be a JSON object.');
+  return value;
+}
+
+function csvKind(kind) {
+  const value = typeof kind === 'string' ? kind.trim() : '';
+  if (!csv.KINDS.includes(value)) throw new ServiceError('INVALID_INPUT', `Unknown import type. Use one of: ${csv.KINDS.join(', ')}.`);
+  return value;
+}
+
+/** What a change does to each affected project, calculated by the same rules as every other view. */
+function impactOf(before, after, projectIds, nowMs) {
+  const summarise = (dataset, projectId) => {
+    const project = dataset.projects.find((p) => p.projectId === projectId);
+    if (!project) return null;
+    const view = performance.buildProjectSummary(project, performance.performanceOf(dataset, project, nowMs, RULES));
+    return {
+      fieldworkStage: view.fieldworkStage,
+      targetSample: view.targetSample,
+      netValidCompletes: view.netValidCompletes,
+      remainingSample: view.remainingSample,
+      completionPct: view.completionPct,
+      rejectionRatePct: view.rejectionRatePct,
+      pendingReviewCompletes: view.pendingReviewCompletes,
+      requiredPerDay: view.requiredPerDay,
+      observedPerDay: view.observedPerDay,
+      projectedShortfall: view.projectedShortfall,
+      freshnessStatus: view.freshnessStatus,
+      latestSnapshotAt: view.latestSnapshotAt,
+      riskLevel: view.riskLevel,
+      riskLabel: view.riskLabel,
+      primaryReason: view.primaryReason,
+    };
+  };
+  return projectIds.slice(0, 25).map((projectId) => ({ projectId, before: summarise(before, projectId), after: summarise(after, projectId) }));
+}
+
+/** The part of an ingestion result that is safe and useful to return. The audit record stays inside. */
+function describe(result) {
+  const { audit: _audit, ok, errors, warnings, ...rest } = result;
+  // Long lists are capped; the counts always state the true totals.
+  return {
+    valid: ok,
+    errorCount: errors.length,
+    warningCount: warnings.length,
+    errors: errors.slice(0, MAX_LISTED_PROBLEMS),
+    warnings: warnings.slice(0, MAX_LISTED_PROBLEMS),
+    ...rest,
+  };
+}
+
+/**
+ * Runs an ingestion function on a throw-away copy of the data and reports what it WOULD do.
+ * The same function runs again on commit, so the preview and the saved result agree.
+ */
+function preview(apply) {
+  return respond((ctx) => {
+    const working = JSON.parse(JSON.stringify(ctx.dataset));
+    const result = apply(working, { referenceNowMs: ctx.nowMs, clockMode: ctx.clock.mode }, { recordedAt: new Date().toISOString(), actor: 'preview', requestId: null });
+    return {
+      preview: true,
+      saved: false,
+      ...describe(result),
+      impact: result.ok ? impactOf(ctx.dataset, working, result.projectIds, ctx.nowMs) : [],
+    };
+  });
+}
+
+/**
+ * Runs one mutation. Deny by default: nothing is parsed, read for the caller or written
+ * until the grant has been verified for exactly this operation and these arguments.
+ * The actor is taken from the verified grant only, never from the payload.
+ *
+ * @param {string} operation
+ * @param {string[]} args the business arguments, in order (the grant is bound to their hash)
+ * @param {unknown} grant
+ * @param {(dataset: any, ctx: object, meta: object) => any} apply ingestion function
+ */
+function mutate(operation, args, grant, apply) {
+  let ctx = null;
+  try {
+    // 1. Authorise before anything else. Fails closed when writes are not enabled.
+    auth.verifyGrant({ grant, operation, args, usedGrants: [] });
+    ctx = open();
+    const requestId = `req_${crypto.randomUUID()}`;
+    let before = null;
+    let impact = [];
+
+    const committed = store.commit((working, { nowIso }) => {
+      // 2. Verify again under the writer lock, against the grants already used: replay protection.
+      const verified = auth.verifyGrant({ grant, operation, args, usedGrants: working.usedGrants });
+      before = JSON.parse(JSON.stringify(working));
+      const clock = resolveClock(working, ctx.location.mode);
+      const result = apply(working, { referenceNowMs: clock.nowMs, clockMode: clock.mode }, { recordedAt: nowIso, actor: verified.actor, requestId });
+      if (!result.ok) {
+        // All or nothing: a batch with any error saves nothing and does not consume the grant.
+        throw new ServiceError('VALIDATION_FAILED', `Nothing was saved: ${result.errors.length} problem${result.errors.length === 1 ? '' : 's'} found.`, { errors: result.errors.slice(0, MAX_LISTED_PROBLEMS), warnings: result.warnings.slice(0, MAX_LISTED_PROBLEMS), errorCount: result.errors.length });
+      }
+      impact = impactOf(before, working, result.projectIds, clock.nowMs);
+      return { result, audit: result.audit, grant: { jti: verified.jti, exp: verified.exp } };
+    });
+
+    ctx = open();
+    return JSON.stringify({
+      ok: true,
+      data: {
+        saved: true,
+        ...describe(committed.result),
+        impact,
+        eventId: committed.event.eventId,
+        recordedAt: committed.event.occurredAt,
+        recordedBy: committed.event.actor,
+        requestId,
+        revision: committed.revision,
+      },
+      meta: buildMeta(ctx),
+    });
+  } catch (err) {
+    return failure(err, ctx);
+  }
+}
+
 class FieldworkService {
   /**
-   * Reports that the fieldwork service is running, with its runtime process, dataset and rules version (read-only).
-   * @returns {string} JSON text: { ok, data: { status, runtime, dataset, rulesVersion, methods }, meta }.
+   * Reports that the fieldwork service is running, with its runtime mode, dataset, clock, rules version and whether changes are enabled (read-only).
+   * @returns {string} JSON text: { ok, data: { status, mode, writes, runtime, dataset, clock, rulesVersion, methods }, meta }.
    */
   static getServiceHealth() {
-    return respond(({ dataset, source, clock }) => ({
+    return respond(({ dataset, source, clock, location }) => ({
       status: 'OK',
       service: pkg.name,
       serviceVersion: pkg.version,
-      readOnly: true,
+      mode: location.mode,
+      readOnly: !auth.writesEnabled(),
+      writes: {
+        enabled: auth.writesEnabled(),
+        authorisation: 'SIGNED_SINGLE_USE_OPERATOR_GRANT',
+        note: auth.writesEnabled()
+          ? 'Changes need a signed operator grant issued by the QuotaPilot web server. This service cannot issue one.'
+          : 'This instance is read-only: changes are disabled.',
+      },
       // Identifies the process that executed this call, so a caller can prove the call ran remotely.
       runtime: { pid: process.pid, nodeVersion: process.version, platform: process.platform },
+      // The dataset is identified by name and kind only; no file system location is disclosed.
       dataset: {
         datasetId: dataset.datasetId,
+        schemaVersion: dataset.schemaVersion,
         synthetic: dataset.synthetic,
         seed: dataset.seed,
         source,
+        storeKind: location.kind,
+        revision: dataset.revision,
         projectCount: dataset.projects.length,
         snapshotCount: dataset.snapshots.length,
+        quotaObservationCount: dataset.quotaObservations.length,
+        vendorCount: dataset.vendors.length,
+        vendorObservationCount: dataset.vendorObservations.length,
+        importCount: dataset.imports.length,
+        auditEventCount: dataset.auditEvents.length,
       },
-      clock: { mode: clock.mode, referenceTime: buildMeta(clock).referenceTime },
+      clock: { mode: clock.mode, referenceTime: toIso(clock.nowMs), fixed: clock.mode !== 'SYSTEM' },
       rulesVersion: RULES.version,
-      methods: ['getServiceHealth', 'getPortfolioOverview', 'listProjects', 'getProjectDetails', 'getProjectSnapshots', 'getProjectPerformance'],
+      methods: { read: READ_METHODS, preview: PREVIEW_METHODS, write: WRITE_METHODS },
     }));
   }
 
   /**
-   * Gets portfolio-level fieldwork totals: active project count, sample target, net valid completes, outstanding sample, risk distribution and data freshness (read-only).
+   * Gets portfolio-level fieldwork totals: active project count, sample target, net valid completes, outstanding sample, the share resting on stale data, risk distribution and data freshness (read-only).
    * @returns {string} JSON text: { ok, data: { activeProjectCount, sample, riskDistribution, freshness, nextDeadlines }, meta }.
    */
   static getPortfolioOverview() {
@@ -111,7 +298,7 @@ class FieldworkService {
   }
 
   /**
-   * Lists every fieldwork project in priority order with its delivery figures, pace, baseline projection, data freshness and risk level (read-only).
+   * Lists every monitored fieldwork project in priority order with its delivery figures, pace, baseline projection, data freshness and risk level (read-only).
    * @returns {string} JSON text: { ok, data: { projects, total }, meta }.
    */
   static listProjects() {
@@ -122,42 +309,227 @@ class FieldworkService {
   }
 
   /**
-   * Gets one project's registration details and monitoring baseline together with its current performance and risk reasons (read-only).
+   * Gets one project's registration details and monitoring baseline together with its current performance and evidence-backed risk reasons (read-only).
    * @param {string} projectId Project ID, for example QP-2601.
    * @returns {string} JSON text: { ok, data: { project, performance }, meta }.
    */
   static getProjectDetails(projectId) {
     return respond(({ dataset, nowMs }) => {
       const project = findProject(dataset, projectId);
-      const snapshots = performance.snapshotsOf(dataset, project.projectId);
-      return { project, performance: performance.buildProjectPerformance(project, snapshots, nowMs, RULES) };
+      return { project, performance: performance.performanceOf(dataset, project, nowMs, RULES) };
     });
   }
 
   /**
-   * Gets one project's historical fieldwork snapshots, oldest first, with net valid completes and the change since the previous snapshot (read-only).
+   * Gets one project's historical fieldwork snapshots, oldest first, with source observation time, ingestion time, net valid completes, the change since the previous snapshot and any corrections (read-only).
    * @param {string} projectId Project ID, for example QP-2601.
-   * @returns {string} JSON text: { ok, data: { projectId, snapshots, total, metricDefinitions }, meta }.
+   * @returns {string} JSON text: { ok, data: { projectId, snapshots, total, currentTotal, metricDefinitions }, meta }. A count that was not reported is null, never 0; inProgress is exact only when every outcome count was reported, otherwise null with inProgressUpperBound and inProgressUnreported.
    */
   static getProjectSnapshots(projectId) {
     return respond(({ dataset }) => {
       const project = findProject(dataset, projectId);
-      const snapshots = performance.buildSnapshotSeries(performance.snapshotsOf(dataset, project.projectId));
-      return { projectId: project.projectId, snapshots, total: snapshots.length, metricDefinitions: dataset.metricDefinitions };
+      const all = dataset.snapshots.filter((s) => s.projectId === project.projectId);
+      const snapshots = performance.buildSnapshotSeries(all, dataset.quotaObservations.filter((q) => q.projectId === project.projectId));
+      return {
+        projectId: project.projectId,
+        countingConvention: 'CUMULATIVE',
+        snapshots,
+        total: snapshots.length,
+        currentTotal: snapshots.filter((s) => s.status === 'ACTIVE').length,
+        metricDefinitions: dataset.metricDefinitions,
+      };
     });
   }
 
   /**
-   * Calculates one project's deterministic performance: completion, rejection rate, required and observed pace, baseline projection, shortfall, freshness and risk (read-only).
+   * Calculates one project's deterministic performance: completion, quality position, incidence by the project's policy, required and observed pace, baseline projection, quota groups, freshness and risk with evidence (read-only).
    * @param {string} projectId Project ID, for example QP-2601.
-   * @returns {string} JSON text: { ok, data: { observed, incidence, schedule, freshness, pace, projection, quota, risk }, meta }.
+   * @returns {string} JSON text: { ok, data: { observed, quality, incidence, schedule, freshness, pace, projection, quota, softLaunch, availability, rules, risk }, meta }.
    */
   static getProjectPerformance(projectId) {
-    return respond(({ dataset, nowMs }) => {
-      const project = findProject(dataset, projectId);
-      return performance.buildProjectPerformance(project, performance.snapshotsOf(dataset, project.projectId), nowMs, RULES);
+    return respond(({ dataset, nowMs }) => performance.performanceOf(dataset, findProject(dataset, projectId), nowMs, RULES));
+  }
+
+  /**
+   * Gets one project's vendor intelligence: each allocated vendor's allocation, latest cumulative observation, vendor-by-quota observations and capacity commitments, kept as separate grains (read-only).
+   * @param {string} projectId Project ID, for example QP-2601.
+   * @returns {string} JSON text: { ok, data: { projectId, tracked, vendorCount, vendors, capacity, notes }, meta }.
+   */
+  static getProjectVendors(projectId) {
+    return respond(({ dataset }) => performance.buildProjectVendors(dataset, findProject(dataset, projectId)));
+  }
+
+  /**
+   * Lists recorded changes, newest first: who changed what and when, for one project or for the whole workspace (read-only).
+   * @param {string} projectId Project ID, for example QP-2601, or ALL for every project.
+   * @returns {string} JSON text: { ok, data: { scope, total, events, note }, meta }. Each event has an eventType: CHANGE (data changed) or REPLAY (an identical request was recognised and nothing changed).
+   */
+  static getAuditTrail(projectId) {
+    return respond(({ dataset }) => {
+      const all = typeof projectId === 'string' && projectId.trim().toUpperCase() === 'ALL';
+      const project = all ? null : findProject(dataset, projectId);
+      return { scope: project ? project.projectId : 'ALL', ...performance.buildAuditTrail(dataset, { projectId: project ? project.projectId : null, limit: 100 }) };
     });
+  }
+
+  /**
+   * Gets the choices, defaults, limits and provisional rule thresholds needed to register a project for monitoring (read-only).
+   * @returns {string} JSON text: { ok, data: { stages, incidencePolicies, quota, defaults, thresholds, limits }, meta }.
+   */
+  static getRegistrationOptions() {
+    return respond(({ dataset, clock }) => ({
+      note: 'Registration starts monitoring a survey that is already in fieldwork. It does not create, script, host or launch a survey.',
+      stages: [
+        { code: 'SOFT_LAUNCH', label: 'Soft launch', registrable: true },
+        { code: 'FULL_LAUNCH', label: 'Full launch', registrable: true },
+        { code: 'COMPLETED', label: 'Completed', registrable: false },
+      ],
+      incidencePolicies: Object.values(INCIDENCE_POLICIES).map((p) => ({ ...p, default: p.code === 'POLICY_A' })),
+      quota: { kinds: model.QUOTA_KINDS, enforcements: model.ENFORCEMENTS },
+      commitmentStatuses: model.COMMITMENT_STATUSES,
+      reviewDecisions: model.REVIEW_DECISIONS,
+      defaults: {
+        incidencePolicy: 'POLICY_A',
+        expectedUpdateIntervalHours: RULES.freshness.expectedUpdateIntervalHours,
+        overDeliveryTolerancePct: RULES.overDelivery.tolerancePct,
+        timezone: 'UTC',
+        countingConvention: 'CUMULATIVE',
+      },
+      thresholds: {
+        version: RULES.version,
+        provisional: true,
+        note: 'Provisional working thresholds, not industry standards. A project may override the listed ones.',
+        values: Object.entries(THRESHOLD_UNITS).map(([key, unit]) => {
+          const [section, name] = key.split('.');
+          const bounds = OVERRIDE_BOUNDS[key] || null;
+          return { key, value: RULES[section][name], unit, overridable: bounds !== null, min: bounds ? bounds[0] : null, max: bounds ? bounds[1] : null };
+        }),
+      },
+      limits: { text: model.LIMITS.text, longText: model.LIMITS.longText, quotaGroups: model.LIMITS.quotaGroups, quotaCells: model.LIMITS.quotaCells, payloadBytes: MAX_PAYLOAD_BYTES },
+      existingProjectIds: dataset.projects.map((p) => p.projectId),
+      knownVendors: dataset.vendors.map((v) => ({ vendorId: v.vendorId, vendorName: v.vendorName })),
+      riskLabels: RISK_LABELS,
+      stageOrder: STAGES,
+      clock: { mode: clock.mode, referenceTime: toIso(clock.nowMs) },
+    }));
+  }
+
+  /**
+   * Lists the CSV import templates, one per observation grain, with their columns, required fields and size limits (read-only).
+   * @returns {string} JSON text: { ok, data: { templates, limits }, meta }.
+   */
+  static listImportTemplates() {
+    return respond(() => ({
+      templates: csv.KINDS.map((kind) => {
+        const t = csv.TEMPLATES[kind];
+        return { kind, title: t.title, grain: t.grain, fileName: t.fileName, description: t.description, columns: t.columns.map(({ name, required, type, description }) => ({ name, required, type, description })) };
+      }),
+      limits: { maxBytes: csv.MAX_BYTES, maxRows: csv.MAX_ROWS },
+      rules: [
+        'One file holds one grain. Grains are never mixed or added together.',
+        'Counts are cumulative since fieldwork start.',
+        'An empty cell means "not reported". Zero means zero.',
+        'Timestamps are ISO 8601 in UTC, for example 2026-12-03T08:00:00Z.',
+        'A file is imported completely or not at all.',
+      ],
+    }));
+  }
+
+  /**
+   * Gets one CSV import template as CSV text with example rows (read-only).
+   * @param {string} kind Template type: project-snapshots, quota-observations, vendor-allocations, vendor-observations or vendor-commitments.
+   * @returns {string} JSON text: { ok, data: { kind, fileName, csv, columns }, meta }.
+   */
+  static getImportTemplate(kind) {
+    return respond(() => {
+      const value = csvKind(kind);
+      const t = csv.TEMPLATES[value];
+      return { kind: value, title: t.title, grain: t.grain, fileName: t.fileName, description: t.description, csv: csv.templateCsv(value), columns: t.columns.map(({ name, required, type, description }) => ({ name, required, type, description })) };
+    });
+  }
+
+  /**
+   * Validates a project registration and shows what would be saved, without saving anything (read-only preview).
+   * @param {string} payloadJson JSON object text with the registration fields, for example {"projectId":"QP-2701","projectName":"...","targetSample":500}. A field that is not part of a registration is refused, not ignored.
+   * @returns {string} JSON text: { ok, data: { preview, valid, errors, warnings, counts, impact }, meta }.
+   */
+  static previewProjectRegistration(payloadJson) {
+    return preview((dataset, ctx, meta) => ingest.applyRegistration(dataset, parsePayload(payloadJson), ctx, meta));
+  }
+
+  /**
+   * Validates a fieldwork snapshot for a monitored project and shows the recalculated figures it would produce, without saving anything (read-only preview).
+   * @param {string} payloadJson JSON object text with cumulative counts, for example {"projectId":"QP-2601","snapshotAt":"2026-12-03T08:00:00Z","grossCompletes":700,"rejectedCompletes":21}. Leave a count out when it was not reported (never send 0 for unknown). A field that is not part of a snapshot is refused, not ignored.
+   * @returns {string} JSON text: { ok, data: { preview, valid, errors, warnings, counts, impact }, meta }.
+   */
+  static previewSnapshot(payloadJson) {
+    return preview((dataset, ctx, meta) => ingest.applySnapshot(dataset, parsePayload(payloadJson), ctx, meta));
+  }
+
+  /**
+   * Validates a CSV file against one import template and shows row-level problems and what would be saved, without saving anything (read-only preview).
+   * @param {string} kind Template type: project-snapshots, quota-observations, vendor-allocations, vendor-observations or vendor-commitments.
+   * @param {string} csvText The CSV file content as text, header row first.
+   * @returns {string} JSON text: { ok, data: { preview, valid, importId, rowCount, errors, warnings, counts, alreadyImported, impact }, meta }.
+   */
+  static previewCsvImport(kind, csvText) {
+    return preview((dataset, ctx, meta) => ingest.applyCsvImport(dataset, csvKind(kind), csvText, ctx, meta));
   }
 }
 
-module.exports = { FieldworkService };
+class FieldworkOperations {
+  /**
+   * Registers a survey that is already in fieldwork for monitoring; it changes data, so it requires a signed operator grant from the QuotaPilot web server and is refused without one.
+   * @param {string} payloadJson JSON object text with the registration fields. A field that is not part of a registration is refused, not ignored.
+   * @param {string} grant Signed single-use operator grant issued by the QuotaPilot web server for exactly this payload. An AI agent cannot create one.
+   * @returns {string} JSON text: { ok, data: { saved, eventType, changesNothing, counts, warnings, impact, eventId, revision }, meta }. eventType is CHANGE, or REPLAY when an identical record was already stored and nothing changed.
+   */
+  static registerProject(payloadJson, grant) {
+    return mutate('registerProject', [payloadJson], grant, (dataset, ctx, meta) => ingest.applyRegistration(dataset, parsePayload(payloadJson), ctx, meta));
+  }
+
+  /**
+   * Records a fieldwork snapshot (cumulative counts, optional quota and vendor observations) for a monitored project; it changes data, so it requires a signed operator grant from the QuotaPilot web server and is refused without one.
+   * @param {string} payloadJson JSON object text with the snapshot fields. Leave a count out when it was not reported (never send 0 for unknown). A field that is not part of a snapshot is refused, not ignored.
+   * @param {string} grant Signed single-use operator grant issued by the QuotaPilot web server for exactly this payload. An AI agent cannot create one.
+   * @returns {string} JSON text: { ok, data: { saved, eventType, changesNothing, counts, warnings, impact, eventId, revision }, meta }. eventType is CHANGE, or REPLAY when an identical record was already stored and nothing changed.
+   */
+  static recordSnapshot(payloadJson, grant) {
+    return mutate('recordSnapshot', [payloadJson], grant, (dataset, ctx, meta) => ingest.applySnapshot(dataset, parsePayload(payloadJson), ctx, meta));
+  }
+
+  /**
+   * Imports one CSV file of one template as a single all-or-nothing batch; it changes data, so it requires a signed operator grant from the QuotaPilot web server and is refused without one.
+   * @param {string} kind Template type: project-snapshots, quota-observations, vendor-allocations, vendor-observations or vendor-commitments.
+   * @param {string} csvText The CSV file content as text, header row first.
+   * @param {string} grant Signed single-use operator grant issued by the QuotaPilot web server for exactly this file. An AI agent cannot create one.
+   * @returns {string} JSON text: { ok, data: { saved, eventType, changesNothing, importId, rowCount, counts, warnings, impact, eventId, revision }, meta }. eventType is CHANGE, or REPLAY when this exact file was already imported: a replay saves no record and is recorded as a replay of that import.
+   */
+  static importCsv(kind, csvText, grant) {
+    return mutate('importCsv', [kind, csvText], grant, (dataset, ctx, meta) => ingest.applyCsvImport(dataset, csvKind(kind), csvText, ctx, meta));
+  }
+
+  /**
+   * Records a person's soft launch decision (Go, Hold or Review required) with its reason and the evidence at that time, touching no survey or sample platform; it changes data here, so it requires a signed operator grant from the QuotaPilot web server and is refused without one.
+   * @param {string} payloadJson JSON object text: {"projectId":"QP-2607","decision":"GO|HOLD|REVIEW_REQUIRED","reason":"..."}. Any other field is refused.
+   * @param {string} grant Signed single-use operator grant issued by the QuotaPilot web server for exactly this payload. An AI agent cannot create one.
+   * @returns {string} JSON text: { ok, data: { saved, eventType, reviewId, counts, impact, eventId, revision }, meta }.
+   */
+  static recordSoftLaunchReview(payloadJson, grant) {
+    return mutate('recordSoftLaunchReview', [payloadJson], grant, (dataset, ctx, meta) =>
+      ingest.applySoftLaunchReview(dataset, parsePayload(payloadJson), ctx, meta, (project) =>
+        performance.softLaunchEvidence(project, performance.snapshotsOf(dataset, project.projectId), RULES)));
+  }
+
+  /**
+   * Records that a monitored project's fieldwork stage has moved forward (soft launch to full launch, or to completed) and launches nothing; it changes data here, so it requires a signed operator grant from the QuotaPilot web server and is refused without one.
+   * @param {string} payloadJson JSON object text: {"projectId":"QP-2607","fieldworkStage":"FULL_LAUNCH","effectiveAt":"2026-12-03T08:00:00Z"}. Any other field is refused.
+   * @param {string} grant Signed single-use operator grant issued by the QuotaPilot web server for exactly this payload. An AI agent cannot create one.
+   * @returns {string} JSON text: { ok, data: { saved, eventType, counts, impact, eventId, revision }, meta }.
+   */
+  static updateFieldworkStage(payloadJson, grant) {
+    return mutate('updateFieldworkStage', [payloadJson], grant, (dataset, ctx, meta) => ingest.applyStageUpdate(dataset, parsePayload(payloadJson), ctx, meta));
+  }
+}
+
+module.exports = { FieldworkService, FieldworkOperations };

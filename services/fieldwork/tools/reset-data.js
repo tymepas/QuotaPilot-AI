@@ -1,20 +1,85 @@
 'use strict';
 /**
- * Resets the runtime demo data store to the deterministic synthetic seed.
+ * Restores a data store to the deterministic synthetic seed. Fails closed.
  *
- *   node tools/reset-data.js
+ *   QUOTAPILOT_MODE=test QUOTAPILOT_DATA_FILE=<file> node tools/reset-data.js
+ *       Resets an isolated TEST store. The store's folder must contain the marker file
+ *       ".quotapilot-test-store"; anything else is refused. This is the only form that
+ *       automated tests use.
  *
- * Writes only services/fieldwork/data/fieldwork.json (or the file named by
- * QUOTAPILOT_DATA_FILE). A running Gateway picks the reset up on its next call,
- * because the service reads the store on every request.
+ *   node tools/reset-data.js --demo --confirm
+ *       Restores the DEMO workspace (data/fieldwork.json). A deliberate operator action:
+ *       it needs both flags, and the current file is first copied to a timestamped backup
+ *       beside it. Without --confirm it only reports what it would do.
+ *
+ * The operational store is never reset by this tool.
  */
 const fs = require('node:fs');
 const path = require('node:path');
 const { buildSeed } = require('./build-seed');
-const { storeFile } = require('../src/dataset');
+const store = require('../src/store');
 
-const target = storeFile();
-fs.mkdirSync(path.dirname(target), { recursive: true });
-const dataset = buildSeed();
-fs.writeFileSync(target, `${JSON.stringify(dataset, null, 2)}\n`);
-console.log(`Reset demo data: ${dataset.projects.length} projects, ${dataset.snapshots.length} snapshots -> ${target}`);
+function main(argv) {
+  const flags = new Set(argv);
+  let location;
+  try {
+    location = store.resolveStore();
+  } catch (err) {
+    console.error(`Reset refused: ${err.message}`);
+    return 1;
+  }
+  const dataset = buildSeed();
+  const summary = `${dataset.projects.length} projects, ${dataset.snapshots.length} snapshots`;
+
+  if (location.kind === 'TEST_STORE') {
+    // A run can label its store, so a test can prove which store answered a call.
+    const runId = (process.env.QUOTAPILOT_TEST_RUN_ID || '').trim();
+    if (runId) {
+      if (!/^[A-Za-z0-9-]{1,60}$/.test(runId)) {
+        console.error('Reset refused: QUOTAPILOT_TEST_RUN_ID must be 1-60 letters, digits or dashes.');
+        return 1;
+      }
+      dataset.datasetId = `quotapilot-test-${runId}`;
+    }
+    try {
+      store.resetTestStore(dataset);
+    } catch (err) {
+      console.error(err.message);
+      return 1;
+    }
+    console.log(`Reset the isolated test store: ${summary}.`);
+    return 0;
+  }
+
+  if (location.kind === 'OPERATIONAL_STORE') {
+    console.error('Reset refused: the operational store is never reset by this tool.');
+    return 1;
+  }
+
+  // Demo workspace.
+  if (!flags.has('--demo')) {
+    console.error('Reset refused: this is not a marked test store. To restore the demo workspace deliberately, run "npm run demo:reset -- --confirm".');
+    return 1;
+  }
+  const exists = fs.existsSync(location.file);
+  if (!flags.has('--confirm')) {
+    console.log(exists
+      ? 'This would replace the demo workspace with the synthetic seed (the current file is backed up first). Re-run with --confirm to do it.'
+      : 'The demo workspace has no saved changes; it already serves the synthetic seed. Nothing to reset.');
+    return exists ? 2 : 0;
+  }
+  fs.mkdirSync(location.dir, { recursive: true });
+  if (exists) {
+    const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+    const backup = path.join(location.dir, `fieldwork.backup-${stamp}.json`);
+    fs.copyFileSync(location.file, backup);
+    console.log(`Backed up the current demo workspace to ${path.basename(backup)}.`);
+  }
+  store.writeAtomically(location.file, dataset);
+  console.log(`Restored the demo workspace to the synthetic seed: ${summary}.`);
+  return 0;
+}
+
+if (require.main === module) process.exit(main(process.argv.slice(2)));
+
+module.exports = { main };

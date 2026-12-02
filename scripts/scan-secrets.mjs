@@ -6,13 +6,17 @@
 //      and for secret-shaped text;
 //   2. the built browser bundle (web/.next/static) and local evidence (logs/, playwright-report/,
 //      test-results/) for the real secret values, since those could be shared or screenshotted.
-// Also checks that .env is ignored and untracked, and that .npmrc carries no credentials.
+// Also checks that .env is ignored and untracked, that .npmrc carries no credentials, and that
+// no local security material (.quotapilot/), key file or runtime data store is tracked by Git.
+// The session secret, grant signing key and operator access code of this installation are
+// searched for by value as well, when they exist.
 // Compressed Playwright traces (*.zip) cannot be scanned as text and are skipped.
 
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import { ENV_FILE, ROOT, readSecret } from "./lib/env.mjs";
+import { ENV_FILE, ROOT, readSecret, securityDir } from "./lib/env.mjs";
+import { FILES } from "./lib/security.mjs";
 
 const SECRET_NAMES = ["GC_PROJECT_KEY", "OPENAI_API_KEY"];
 const MAX_BYTES = 8 * 1024 * 1024;
@@ -22,6 +26,7 @@ const SHAPE_RULES = [
   { rule: "jwt-shaped token", pattern: /eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]*/ },
   { rule: "OpenAI-style key", pattern: /\bsk-[A-Za-z0-9_-]{20,}/ },
   { rule: "private key block", pattern: /-----BEGIN [A-Z ]*PRIVATE KEY-----/ },
+  { rule: "signed operation grant", pattern: /\bv1\.[A-Za-z0-9_-]{60,}\.[A-Za-z0-9_-]{80,}/ },
   { rule: "npm registry credential", pattern: /(_authToken|_auth|_password)\s*=/, onlyIn: /(^|\/)\.npmrc$/ },
   { rule: "secret exposed with NEXT_PUBLIC_", pattern: /NEXT_PUBLIC_[A-Z0-9_]*(KEY|SECRET|TOKEN|PASSWORD)/ },
   { rule: "secret assigned in source", pattern: /\b(GC_PROJECT_KEY|OPENAI_API_KEY)\s*[=:]\s*["']?[A-Za-z0-9_\-.:]{24,}/ },
@@ -40,8 +45,33 @@ function secretValues() {
     const bare = /^[^:.]+:(.+)$/.exec(value);
     if (bare && bare[1].length >= 20) values.push({ name: `${name} (token part)`, value: bare[1] });
   }
+  // Local security material of this installation, read here only to search for it.
+  const dir = securityDir();
+  const material = (file) => {
+    try {
+      return fs.readFileSync(path.join(dir, file), "utf8").trim();
+    } catch {
+      return "";
+    }
+  };
+  const sessionSecret = material(FILES.sessionSecret);
+  if (sessionSecret.length >= 12) values.push({ name: "session secret", value: sessionSecret });
+  const accessCode = material(FILES.accessCode);
+  if (accessCode.length >= 8) values.push({ name: "operator access code", value: accessCode });
+  const keyBody = material(FILES.privateKey).split(/\r?\n/).filter((line) => line && !line.startsWith("-----")).join("");
+  if (keyBody.length >= 24) values.push({ name: "grant signing key", value: keyBody });
   return values;
 }
+
+// Paths that must never be tracked by Git, whatever they contain.
+const PROHIBITED_PATHS = [
+  { rule: "local security material", pattern: /(^|\/)\.quotapilot\// },
+  { rule: "key file", pattern: /\.(pem|key|p12|pfx)$/i },
+  { rule: "operator access code file", pattern: /(^|\/)operator-access-code\.txt$/ },
+  { rule: "session secret file", pattern: /(^|\/)session-secret$/ },
+  { rule: "runtime data store", pattern: /^services\/fieldwork\/data\/(?!seed\.json$)/ },
+  { rule: "environment file", pattern: /(^|\/)\.env(\.(?!example$)[^/]*)?$/ },
+];
 
 function walk(dir, out = []) {
   if (!fs.existsSync(dir)) return out;
@@ -98,6 +128,7 @@ if (fs.existsSync(ENV_FILE)) {
 const tracked = git(["ls-files", "--cached", "--others", "--exclude-standard", "-z"]).split("\0").filter(Boolean);
 let scannedTracked = 0;
 for (const relative of tracked) {
+  for (const { rule, pattern } of PROHIBITED_PATHS) if (pattern.test(relative)) problems.push(`${relative} must not be tracked (${rule})`);
   const file = path.join(ROOT, relative);
   if (!fs.existsSync(file)) continue;
   // This file contains the detection patterns themselves, not secrets.
@@ -111,7 +142,7 @@ for (const dir of ["web/.next/static", "logs", "playwright-report", "test-result
   for (const file of walk(path.join(ROOT, dir))) if (scan(file, { values, shapes: false })) scannedArtifacts += 1;
 }
 
-console.log(`[security] secret values checked: ${values.length ? SECRET_NAMES.filter((n) => readSecret(n).length >= 12).join(", ") : "none available (.env missing), shape rules only"}`);
+console.log(`[security] secret values checked: ${values.length ? [...new Set(values.map((v) => v.name.replace(" (token part)", "")))].join(", ") : "none available (.env missing), shape rules only"}`);
 console.log(`[security] scanned ${scannedTracked} trackable files (values + shape rules) and ${scannedArtifacts} bundle/evidence files (values)`);
 for (const problem of problems) console.error(`[security] PROBLEM ${problem}`);
 for (const finding of findings) console.error(`[security] FINDING ${finding.file}:${finding.line}  ${finding.rule}`);
@@ -120,4 +151,4 @@ if (problems.length || findings.length) {
   console.error(`[security] FAILED: ${problems.length + findings.length} issue(s). Values are deliberately not shown.`);
   process.exit(1);
 }
-console.log("[security] OK: no secret values or secret-shaped text found; .env is ignored and untracked.");
+console.log("[security] OK: no secret values, secret-shaped text or prohibited paths found; .env is ignored and untracked.");

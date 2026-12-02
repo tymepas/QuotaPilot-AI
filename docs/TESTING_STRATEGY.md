@@ -1,65 +1,194 @@
 # Testing strategy
 
-One command runs everything and fails on any problem:
+One command runs everything:
 
 ```powershell
 npm run verify
 ```
 
 Order: lint → type-check → unit tests → production build → integration tests (real Gateway) →
-Playwright end-to-end → secret scan. The Gateway is started if needed and stopped again only if the run
-started it. A summary is written to `logs/evidence/verify-summary.json`.
+Playwright end-to-end (`--skip-build`) → secret scan. The integration and end-to-end steps run through
+`scripts/run-tests.mjs`, which starts its own isolated **test** Gateway on a throw-away store. `verify`
+no longer starts, stops or touches the demo Gateway or the demo workspace.
+
+| Outcome | Exit code | Meaning |
+|---|---|---|
+| `VERIFY PASSED` | 0 | Every step passed, including the write and persistence phases |
+| `VERIFY PARTIAL` | 2 | Nothing failed, but the write and persistence phases were **blocked** because the Gateway's network isolation is not verified |
+| `VERIFY FAILED` | 1 | At least one step failed (a step skipped because the build failed counts as failed) |
+
+A summary is written to `logs/evidence/verify-summary.json`, with the phase results of both runner steps.
+
+**State on this machine (3 December 2026):** the firewall block rule that the write gate needs
+exists and is verified in the effective policy, so no phase is blocked here any more and the write
+and persistence phases run against the real test Gateway. `VERIFY PARTIAL` remains the outcome on
+any machine where network isolation is not verified. The outcome of the latest full run is recorded
+in [DEVELOPMENT_PROGRESS.md](DEVELOPMENT_PROGRESS.md) and in `logs/evidence/verify-summary.json`; it
+is not repeated here. See "What is and is not covered on this machine today".
 
 ## Layers
 
 | Layer | Tool | Location | Needs Gateway | What it proves |
 |---|---|---|---|---|
-| Unit | Vitest (`unit` project) | `services/fieldwork/tests/`, `web/tests/unit/` | No | The calculation engine, risk rules, dataset validation, service envelope and display formatting |
-| Integration | Vitest (`integration` project) | `tests/integration/` | **Yes, the real one** | The Gateway serves the backend through the generated Graft client and native MCP, remotely, with identical results |
-| End-to-end | Playwright + Microsoft Edge | `tests/e2e/` | **Yes, the real one** | The dashboard shows the backend's figures, navigates, handles loading and failure, and works on mobile |
+| Unit | Vitest (`unit` project) | `services/fieldwork/tests/`, `web/tests/unit/`, `tests/unit/` | No | Calculations, rules, the data model and its strict input checks, CSV parsing, ingestion, the store and its audit chain, several writer processes on one store, grant verification, both backend classes called in process, display formatting, the network gate's decision, and that the web app's schemas and grant signer agree with the backend |
+| Integration | Vitest (`integration`, `integration-writes`, `integration-persistence` projects) | `tests/integration/` | **Yes, the real one** (isolated test instance) | The Gateway serves both classes through the generated Graft client and native MCP, remotely, with identical results; previews save nothing; changes are refused without a valid grant; authorised changes are saved and survive a restart |
+| End-to-end | Playwright + Microsoft Edge | `tests/e2e/` | **Yes, the real one** (isolated test instance) | The dashboard shows the backend's figures, handles loading and failure, works on mobile, enforces operator sign-in and request checks, previews changes, saves them and shows them after a restart |
 | Static | ESLint, TypeScript, `next build` | whole repo | No | Code quality, types, a production build |
-| Security | `scripts/scan-secrets.mjs` | trackable files, browser bundle, logs and reports | No | No secret value or secret-shaped text is exposed; `.env` is ignored |
+| Security | `scripts/scan-secrets.mjs` | trackable files, browser bundle, logs and reports | No | No secret value or secret-shaped text is exposed; no security material, key file, `.env` file or runtime data store is tracked |
 
-Nothing in the integration or end-to-end layers is mocked. Tests that use no Gateway are called unit tests.
+Nothing in the integration or end-to-end layers is mocked. A test that uses no Gateway is a unit
+test and is called one, including the two files in `tests/unit/` that exercise the whole write path
+in process (`web-contract.test.ts`, `web-authorisation.test.ts`).
 
 ## Unit tests
 
-- `calculations.test.js`: every pure function, including the edge cases the business rules name:
-  zero and missing inputs, no division by zero, never-negative results, negative net change, deadline
-  passed, pace window selection, projection flooring, freshness boundaries, each risk rule and its
-  threshold boundary, rule ordering.
-- `service.test.js`: the `FieldworkService` methods called in process: envelope shape, input validation
-  and error codes, the eight scenarios' risk levels, deterministic fixture values, dataset validation
-  failures, determinism across repeated calls, an injected clock, and that only read-only methods are exposed.
-  It also checks the seed generator is reproducible and matches the committed seed file.
-- `format.test.ts`: display formatting, including "—" for unknown.
+`npm run test:unit`: **970 tests in 17 files, all passing** (3 December 2026). No Gateway, no
+network. Every test that needs a store creates its own throw-away store in the OS temp folder
+(`services/fieldwork/tests/helpers/harness.js`) and removes it afterwards. None points at
+`services/fieldwork/data`.
 
-## Integration tests (`tests/integration/gateway.test.ts`)
+| File | What it proves |
+|---|---|
+| `calculations.test.js` | Every pure function and the edge cases the business rules name: zero and missing inputs, no division by zero, never-negative results, negative net change, deadline passed, pace window selection, projection flooring, freshness boundaries |
+| `quality-incidence.test.js` | Incidence by Policy A and Policy B, conversion as a separate measure, quality position, over-delivery, quota group views, vendor metrics, commitment summaries, unknown inputs staying unknown |
+| `risk.test.js` | Risk classification: minimum volumes, evidence on every reason, rule ordering, stale and missing data, soft launch, over-delivery, per-project overrides, soft launch findings |
+| `rules.test.js` | The provisional thresholds, their units, override bounds and override validation |
+| `model.test.js` | Schema version 2: field parsing, normalisation of every record type, quota groups, whole-store validation, time zone validation against the fixed list |
+| `csv.test.js` | The strict parser, the five templates, header validation, limits, safe CSV output |
+| `ingest.test.js` | Registration, snapshots, quota and vendor observations, the history policy (unchanged, conflict, correction, out-of-order), every CSV import type, soft launch review, stage update |
+| `store.test.js` | Runtime modes, store resolution, load and validation, atomic commit, the lock, the audit hash chain, `resetTestStore`, and that `tools/reset-data.js` fails closed |
+| `auth.test.js` | Grant creation and verification: accepted grants and every refusal code (`WRITES_DISABLED`, `GRANT_REQUIRED`, `GRANT_INVALID`, `GRANT_EXPIRED`, `GRANT_MISMATCH`, `GRANT_REPLAYED`), and that a refusal contains nothing secret |
+| `operations.test.js` | `FieldworkService` and `FieldworkOperations` called in process: the public surface, who made a change, the audit trail, preview and commit agreeing, clock modes, an operational workspace, test-data isolation, that registration only starts monitoring |
+| `service.test.js` | The read methods in process: envelope shape, input validation and error codes, the eight scenarios' risk levels, deterministic fixture values, dataset validation failures, an injected clock |
+| `regressions.test.js` | Defects found and fixed during Phase 1, kept as tests |
+| `closure.test.js` | The closure pass. In-progress respondents: exact only when every outcome count was reported, otherwise an upper bound with the missing counts named, and a reported zero is a real zero. Unknown fields: refused with `UNKNOWN_FIELD` in a registration, its quota groups and cells, a snapshot, a correction, its quota and vendor lists, a soft launch review and a stage change; every documented field is still accepted; the echoed name is made safe and at most ten are listed. Concurrency: four separate writer **processes** each register six projects on one store (24 changes): none lost, none applied twice, one unbroken audit chain, no lock or temporary file left behind |
+| `web/tests/unit/format.test.ts` | Display formatting, including "—" for unknown |
+| `tests/unit/web-contract.test.ts` | The web app's Zod schemas (`web/lib/schemas.ts`) accept every read, preview, saved result and validation detail the backend returns, before and after a full set of changes that includes a no-op, a correction and a repeated import |
+| `tests/unit/web-authorisation.test.ts` | A grant signed by the web app's signer (`web/lib/server/grants.ts`) is accepted by the backend's verifier (`src/auth.js`) for exactly that operation and data, and saves a change attributed to the operator; the security material and access code checks, including an access code the operator chose: stored only as a salted hash, no clear-text file, long and varied enough, and a refusal that never repeats it |
+| `tests/unit/network-gate.test.ts` | 25 tests of `evaluateIsolation()` in `scripts/lib/network.mjs`, on firewall state supplied by the test. Isolation is verified only by an enabled, unrestricted inbound block rule for this project's `gg.exe` on every profile. Every absent or invalid configuration leaves it unverified: no rule, only allow rules, a disabled rule, another program, a copy of `gg.exe` in another folder, an outbound rule, allow in place of block, one or two profiles, one protocol, one port, restricted remote addresses, a rule the firewall could not apply, the firewall off on a profile, a missing profile, unreadable state, malformed data, a platform other than Windows, an unknown executable path. No firewall is read or changed |
 
-Global setup resets the data store to the seed and starts the Gateway if it is not running.
+`web-contract` and `web-authorisation` exist because some response shapes and the signer-verifier
+pairing are otherwise proved only by the Gateway-level write tests, which run only behind the network
+gate. They run the backend classes **in this process**. All of these are unit tests and must not be
+reported as integration tests.
 
-- Gateway `/status`; version and runtime read from the real log; the log contains no secret.
-- MCP: `initialize`, session header, `tools/list` (six tools, descriptions and schemas), `tools/call`
-  for every method, error envelope for an unknown project.
-- Generated Graft: the default host is `inmemory`; after configuration the call executes in the
-  Gateway process (pid equals the recorded Gateway pid, Node v22); every method returns a valid envelope.
-- Consistency: Graft result = MCP result = direct calculation-engine result, for the portfolio, the list
-  and each of the eight projects.
+## The isolated test runner (`scripts/run-tests.mjs`)
+
+`npm run test:integration` and `npm run test:e2e` both call
+`node scripts/run-tests.mjs <integration|e2e> [--skip-build]`. One run:
+
+1. For `e2e` without `--skip-build`: builds the web app. If the build fails, no browser test runs.
+2. Takes a fingerprint (file names and content hashes) of the demo workspace, `services/fieldwork/data`,
+   and reads the network isolation state with `checkIsolation()`.
+3. Stops a test Gateway left by an earlier run, if there is one (verified by pid, path and start time).
+4. Creates a unique run ID and a temporary folder in the OS temp directory holding the
+   `.quotapilot-test-store` marker, a test store built from the synthetic seed with the dataset ID
+   `quotapilot-test-<run ID>`, and its own throw-away security material (operator `test-operator`,
+   session secret, grant key pair).
+5. Runs the phases below against the isolated **test** Gateway (ports 8090 / 8091, name
+   `quotapilot-ai-test`, runtime mode `test`, clock injected as 2026-12-03T09:00:00Z).
+6. Always: stops the test Gateway, removes the temporary folder, compares the demo workspace
+   fingerprint with step 2 and fails the run if it changed.
+7. Writes `logs/evidence/test-run-<kind>.json`: outcome, each phase with its status and duration,
+   the network isolation result, whether the demo workspace was unchanged and whether the temporary
+   store was removed.
+
+| Phase | Gateway | Runs when | Vitest project | Playwright projects |
+|---|---|---|---|---|
+| `read-only` | Started with `--read-only`: changes off | Always | `integration` | `desktop`, `mobile`, `gateway-down` |
+| `writes` | Store reset, started with changes on | Only if `checkIsolation()` verifies network isolation, the read-only phase passed, and the Gateway reports changes enabled | `integration-writes` | `changes` |
+| `persistence` | Stopped and started again on the same store, **no reset** | Only if the `writes` phase passed | `integration-persistence` | `persistence` |
+
+When isolation is not verified, `writes` and `persistence` are reported as **BLOCKED** with the
+reason. They are never skipped silently and the gate is never bypassed. When an earlier phase fails,
+the phases that depend on it are reported as **SKIPPED** with the reason, and the run fails. On this
+machine isolation is verified since 3 December 2026, so no phase is blocked here.
+
+| Exit code | Meaning |
+|---|---|
+| 0 | Every phase ran and passed |
+| 1 | A failure (a failed phase, a run that could not complete, a test Gateway that could not be stopped, or a changed demo workspace) |
+| 2 | Everything that could run passed, but the gated phases were BLOCKED |
+
+## Integration tests (`tests/integration/`)
+
+The global setup starts and resets nothing. It refuses to run unless the runner's environment is
+present and the test Gateway answers `/status`, so these tests cannot be pointed at the demo
+workspace by running Vitest directly.
+
+**Read-only phase** (`gateway.test.ts`, `readonly-surface.test.ts`): 45 tests in 2 files.
+
+- Gateway `/status`; version, Gateway name and module version read from the real test log; the log
+  contains no secret.
+- MCP: `initialize`, session header, `tools/list` returns exactly the 19 public methods of both
+  classes, descriptions and schemas derived from the JSDoc, every write tool's description states the
+  grant requirement and its parameters are the business arguments followed by `grant`, `tools/call`,
+  the error envelope for an unknown project, a tool that does not exist.
+- Generated Graft: the default host is `inmemory`; both classes are generated with exactly the
+  backend's methods; the call executes in the Gateway process (pid equals the recorded test Gateway
+  pid, Node v22); every read method returns a valid envelope.
+- Consistency: Graft result = MCP result = direct calculation-engine result, for the portfolio, the
+  list and each of the eight projects (performance, details, snapshots, vendors).
+- Test isolation: the answering store is this run's dataset, in mode `test`, on the injected clock;
+  health discloses no file system detail; the demo workspace fingerprint is unchanged.
+- Previews: valid and invalid registration, time zones accepted by name inside the Gateway's own
+  runtime, snapshot and CSV previews with row-level problems. Each leaves the store counters unchanged.
+- Refusal: every write method answers `WRITES_DISABLED` through the generated client and through MCP,
+  with no grant, an invented grant, a caller's own "approved" and a genuinely signed grant. A payload
+  that claims its own actor or approval changes nothing. No refusal echoes a grant.
 - Evidence is written to `logs/evidence/integration-evidence.json`.
+
+**Writes phase** (`writes/authorisation.test.ts`, `writes/changes.test.ts`): 31 tests in 2 files
+(19 and 12).
+
+- Refusals on a write-enabled instance, each leaving the store unchanged: no grant and invented or
+  caller-asserted grants (all five methods, through the generated client and through MCP), a grant
+  signed with another key, an expired grant, an over-long lifetime, a grant dated in the future,
+  another audience, a grant for another operation, a grant for other data (also a formatting-only
+  difference, another CSV file, another template), and a valid grant with invalid data, which saves
+  nothing and does not consume the grant.
+- The actor comes from the grant only.
+- Authorised changes: registration, once per grant (the same grant again is `GRANT_REPLAYED` through
+  both paths); the project on every read path; a snapshot through MCP carrying the operator's grant;
+  the same snapshot again as a `REPLAY` that changes nothing; a correction; a CSV import as one
+  batch, and the same file again, through the generated client and through MCP, as `REPLAY` events
+  of that import; a file with one bad row saving nothing; the soft launch decision and the stage
+  change.
+- Strict input: a payload with unknown fields is refused through both paths with `UNKNOWN_FIELD`
+  and the suggested field, and saves nothing.
+- Concurrency: six registrations at once, alternating between the generated client and MCP. Each
+  gets its own consecutive revision and its own audit event; none is lost or applied twice.
+- Audit consistency: one attributed event per saved change, newest first in strict sequence, no
+  grant or secret in the trail, the event count equal to the revision. The store validates its hash
+  chain on every read, so every read in this phase checks it.
+
+**Persistence phase** (`persistence/persistence.test.ts`): 5 tests in 1 file. The runner stops the
+Gateway and starts it again on the same store, without a reset. A new Gateway process serves the same
+store; every saved change and its calculated figures are still there; the audit chain still
+validates; a grant used before the restart is still refused; authorised changes keep working.
 
 ## End-to-end tests (`playwright.config.ts`)
 
-Playwright starts what it needs and waits for readiness:
+The runner starts the test Gateway. Playwright starts the web app from the production build and waits
+for readiness:
 
 | Server | Readiness check |
 |---|---|
-| Gateway (reused if already running) | `http://127.0.0.1:81/status` |
-| Dashboard on port 3100 | `/api/health` returns 200, which requires a successful remote Graft call |
-| Second dashboard on port 3101, pointed at a closed port | `/icon.svg` |
+| Dashboard on port 3100, pointed at the test Gateway and the run's security folder | `/api/health` returns 200, which requires a successful remote Graft call |
+| Second dashboard on port 3101, pointed at a closed port (read-only phase only) | `/icon.svg` |
 
-Global setup resets the data store. Projects: `desktop` (1440×900), `mobile` (Pixel 7 viewport),
-`gateway-down`. Retries are 0. On failure a screenshot and a trace are kept in `test-results/`.
-Reporters: terminal list and HTML (`playwright-report/index.html`).
+The global setup refuses to run outside the runner. Retries are 0. Two workers; the `changes` and
+`persistence` projects run their tests in order in one worker. On failure a screenshot and a trace
+are kept in `test-results/<phase>/`. Reporters: terminal list and HTML
+(`playwright-report/<phase>/index.html`).
+
+| Project | Phase | Spec files | Tests (counted from the spec files) |
+|---|---|---|---|
+| `desktop` (1440×900) | read-only | `dashboard`, `project-detail`, `states`, `access`, `change-previews` | 44 (6, 11, 8, 11, 8) |
+| `mobile` (Pixel 7 viewport) | read-only | `mobile` | 5 |
+| `gateway-down` | read-only | `gateway-down` | 4 |
+| `changes` | writes | `changes` | 7 |
+| `persistence` | persistence | `persistence` | 2 |
 
 | Required browser test | Where |
 |---|---|
@@ -69,27 +198,167 @@ Reporters: terminal list and HTML (`playwright-report/index.html`).
 | 4. Selecting a project opens the right detail view | `project-detail.spec.ts` "selecting a project…" |
 | 5. Displayed metrics match known fixture values | `dashboard.spec.ts`, `project-detail.spec.ts` (fixture-value tests) |
 | 6. Loading and failure states | `states.spec.ts` (loading skeleton, checking → connected, health unreachable, not found), `gateway-down.spec.ts` (truthful error panel, no figures, `/api/health` 503) |
-| 7. Mobile layout without horizontal overflow | `mobile.spec.ts` (three pages plus the open menu) |
+| 7. Mobile layout without horizontal overflow | `mobile.spec.ts` (Command Centre, navigation menu, project detail, quota groups and vendors, sign-in and the registration form) |
+| 8. Operator access | `access.spec.ts`: reading needs no sign-in; the three change pages redirect to sign-in; a wrong code is refused; the cookie is HttpOnly and SameSite=Strict; an edited cookie, a changed CSRF token and an ended session are refused before anything reaches the backend; the sign-in destination cannot leave the site |
+| 9. Change previews on a read-only instance | `change-previews.spec.ts`: registration (valid, invalid, quota groups), snapshot, CSV import, and the decision forms; previews show the backend's figures and nothing can be saved |
+| 10. Saving changes | `changes.spec.ts`: register, record a snapshot, correct it, import a CSV file twice (the second time is shown in the change history as "Repeat: nothing changed"), record a soft launch decision and a stage change, a changed token still stops a save |
+| 11. Persistence | `persistence.spec.ts`: what was saved is still shown after the Gateway and the web server restart |
+| 12. Web server binding | `states.spec.ts` (port 3100) and `gateway-down.spec.ts` (port 3101): a connection to `127.0.0.1` succeeds and a connection to each of the machine's own non-loopback IPv4 addresses is refused. This tests the binding of the web server, not a firewall |
 
-Also covered: the delivery trend chart is drawn from real snapshots and the negative net change is
-shown; stale data shows no projection; unreported LOI shows "Not reported"; quota cells; completed
-project; the health endpoint leaks no secret.
+Also covered in the read-only phase: the delivery trend chart is drawn from real snapshots and the
+negative net change is shown; stale data shows no projection; unreported LOI shows "Not reported";
+quota groups, marginal and interlocked shown separately; vendor figures; times in UTC and in the
+project's zone; completed project; the runtime bar shows the test workspace and clock; the health
+endpoint leaks no secret.
 
-Reference screenshots are saved on every run to `test-results/screenshots/`
-(`desktop-command-centre`, `desktop-project-detail`, `desktop-gateway-unavailable`,
-`mobile-command-centre`, `mobile-navigation`, `mobile-project-detail`).
+Reference screenshots are saved to `test-results/screenshots/`, which the runner empties at the start
+of each end-to-end run. The read-only phase writes, among others, `desktop-command-centre`,
+`desktop-project-detail`, `desktop-quota-groups`, `desktop-gateway-unavailable`,
+`desktop-register-project`, `desktop-registration-preview-read-only`,
+`desktop-snapshot-preview-read-only`, `desktop-import-preview-read-only`, `mobile-command-centre`,
+`mobile-navigation`, `mobile-project-detail`.
+
+## Isolation guarantees
+
+- **Unit tests** use throw-away stores and throw-away security material in the OS temp folder.
+- **Integration and end-to-end tests** refuse to start outside the runner (their global setups check
+  for the runner's environment).
+- **The test Gateway** refuses to start unless `QUOTAPILOT_DATA_FILE` names a store in a folder that
+  carries the `.quotapilot-test-store` marker. It has its own ports, pid file and log. The demo
+  Gateway on ports 80 / 81 is never started, stopped or used.
+- **The backend** in test mode refuses to write to an unmarked store (`STORE_NOT_PERMITTED`).
+  `resetTestStore` refuses anything but a marked test store (`RESET_NOT_PERMITTED`).
+  `tools/reset-data.js` never resets the operational store and resets the demo workspace only with
+  `--demo --confirm`, which no test passes.
+- **Each run has its own dataset ID.** Tests assert that the store that answered is this run's, in
+  mode `test`, on the injected clock, so a test that reached another store would fail.
+- **Security material is per run.** The web app under test and the test Gateway use the run's
+  temporary folder. The real `.quotapilot/` folder is not read by the tests.
+- **The demo workspace is fingerprinted** before and after every run, and again inside the read-only
+  phase. A change fails the run.
+- **Clean-up is guarded.** The temporary folder is removed only if it is a marked folder under the OS
+  temp directory.
+- **The write phases never run on an exposed Gateway.** They run only when network isolation is
+  verified, and the launcher makes the same check before it enables changes.
+- Operational data is never a test target.
+
+## What is and is not covered on this machine today
+
+Checked 3 December 2026. The product owner created the firewall block rule on that day and the check
+verifies it in the effective policy, so the write gate is open for the isolated test instance (see
+"Network exposure of the Gateway" in [GRAFTCODE_INTEGRATION.md](GRAFTCODE_INTEGRATION.md)). The
+`writes` and `persistence` phases, which had been blocked until then, ran against a real Gateway.
+
+| Suite | Result on 3 December 2026 |
+|---|---|
+| Unit (`npm run test:unit`) | **970 tests in 17 files pass.** This includes the write path exercised in process, the network gate's decision and four writer processes on one store |
+| Integration, `read-only` phase | **45 tests in 2 files pass** against the real test Gateway started with `--read-only` |
+| Integration, `writes` phase (`tests/integration/writes/*.test.ts`) | **31 tests in 2 files pass** against the real test Gateway with changes enabled |
+| Integration, `persistence` phase (`tests/integration/persistence/*.test.ts`) | **5 tests in 1 file pass**, after a real Gateway restart on the same store without a reset |
+| Playwright, `read-only` phase (`desktop`, `mobile`, `gateway-down`) | **53 pass** (desktop 44, mobile 5, Gateway-down 4) |
+| Playwright, `changes` (`tests/e2e/changes.spec.ts`) | **7 pass** |
+| Playwright, `persistence` (`tests/e2e/persistence.spec.ts`) | **2 pass** |
+
+These are the results of `npm run test:unit`, `npm run test:integration` (runner outcome PASSED,
+exit 0) and `npm run test:e2e` (runner outcome PASSED, exit 0). The outcome of the latest
+`npm run verify` is recorded in [DEVELOPMENT_PROGRESS.md](DEVELOPMENT_PROGRESS.md) and in
+`logs/evidence/verify-summary.json`, with the phase results of both runner steps. A later run
+overwrites `logs/evidence/test-run-<kind>.json` and `verify-summary.json`, so read those files for
+the current state rather than this table.
+
+What the write phases now cover against the real Gateway:
+
+- authorised registration, snapshot, correction, CSV import, soft launch review and stage change;
+- missing, invented, forged (wrong key), over-long-lived, future-dated, wrong-audience and expired
+  grants; a grant for another operation or for other data;
+- replay of a used grant, also after a restart;
+- unauthorised direct mutations through the generated Graft client and through MCP;
+- all-or-nothing CSV import;
+- refusal of unknown fields through both paths;
+- six concurrent registrations, alternating between the generated client and MCP, each with its own
+  consecutive revision and audit event;
+- audit consistency: the revision equals the audit event count, and the chain is validated on every
+  read;
+- persistence after a Gateway restart;
+- in the browser: sign-in, the session and the CSRF protections, from sign-in to a saved change;
+- test-store isolation: the demo workspace fingerprint is identical before and after.
+
+Evidence that the gate fails closed:
+
+- Before the rule existed, every instance started read-only and refused even a genuinely signed
+  grant with `WRITES_DISABLED`, through the generated client and through MCP, and the gated phases
+  were reported as BLOCKED. The evidence of those runs is kept in
+  `logs/evidence/gate-closed-integration.json`, `gate-closed-e2e.json` and
+  `gate-closed-verify-summary.json` (git-ignored).
+- `tests/unit/network-gate.test.ts` gives the decision function every absent or invalid
+  configuration; each leaves isolation unverified.
+- Every run's `read-only` phase still starts the test Gateway with `--read-only` and proves that all
+  five mutations are refused.
+
+What is still not covered:
+
+- **No independent probe from a second device has been performed.** Isolation from the local network
+  is verified as configuration only. A connection from this machine to its own network address
+  proves nothing about the firewall.
+- The write path was exercised on the isolated test instance only. The demo instance reports changes
+  enabled since the product owner set up operator access on 3 December 2026, but it has accepted no
+  change (its workspace is at revision 0) and the automated tests never write to it.
 
 ## Rules
 
-- Do not weaken an assertion, skip a test or add retries to get a green run. Fix the defect, or if the
-  expectation was wrong, correct it and record why.
+- Do not weaken an assertion, skip a test or add retries to get a green run. Retries stay at 0. Fix
+  the defect, or if the expectation was wrong, correct it and record why.
+- No arbitrary sleeps. Wait for a condition (a readiness endpoint, a visible element, a settled
+  request).
+- A test that uses no Gateway is never called an integration test, whatever it covers.
+- Tests never touch the demo workspace or operational data. They run on the isolated test store or
+  on throw-away stores.
+- A blocked phase is reported as blocked. It is not skipped silently, not bypassed, and not counted
+  as passed.
 - Assertions use stable `data-testid` attributes and accessible roles, not styling.
 - Fixture values in tests come from the deterministic seed; if the seed generator changes, the tests
   must change deliberately.
 - No test calls a paid service. No test needs `OPENAI_API_KEY`.
 
+## Security scan (`npm run security:scan`)
+
+- Scans every file Git tracks or would track for the real secret values from `.env` and for
+  secret-shaped text (JWT-shaped tokens, OpenAI-style keys, private key blocks, signed operation
+  grants, npm registry credentials, secrets behind `NEXT_PUBLIC_`, secrets assigned in source).
+- Scans the browser bundle (`web/.next/static`) and local evidence (`logs/`, `playwright-report/`,
+  `test-results/`) for the real secret values.
+- When the security folder (`.quotapilot/`) exists, it also searches all of the above for this
+  installation's session secret, grant signing key and operator access code, by value.
+- Fails if `.quotapilot/`, a key file, the access code file, the session secret file, an `.env` file
+  other than `.env.example`, or a runtime data store under `services/fieldwork/data` (anything but
+  `seed.json`) is tracked, if `.env` is not ignored, or if `.npmrc` carries credentials.
+- Reports file, line and rule only. A matched value is never printed.
+
 ## Known limitations
 
+- **Two defects in the tests, not in the product, were found on the first real run of the write
+  phases (3 December 2026) and fixed without weakening an assertion.** First, the check that a
+  refusal does not echo the grant used the invented grant `true`, and that word also occurs in the
+  envelope's own metadata (`"synthetic":true`). The test now checks the error object for every
+  invented grant, and the whole envelope only for grants long enough to be distinctive. Second, the
+  last write test tried to record a soft launch review after an earlier test had moved that project
+  to full launch. It now records a snapshot.
+- **The network gate verifies configuration, not reachability.** A connection attempt from a second
+  device has not been performed. The web server binding tests connect from this machine to its own
+  addresses; they test the binding of the web server and prove nothing about the firewall.
+- **The write path has been tested on the isolated test instance only.** The demo instance has not
+  accepted a change yet, and the automated tests never write to it.
+- **Playwright traces kept on failure contain the typed test access code.** It is the throw-away
+  code of the run's temporary security folder, which is deleted at the end of the run, and it is
+  useless afterwards. It is never the real installation's code.
+- Compressed Playwright traces (`*.zip`) are not scanned for secrets (they are git-ignored and only
+  kept on failure).
+- The secret scan can search for the operator access code only while
+  `.quotapilot/operator-access-code.txt` exists. Once the operator deletes that file, as instructed,
+  only its salted hash remains and the code can no longer be searched for by value. A code chosen
+  with `npm run operator:set-code` is never written to that file, so it is never searched for by value.
+- The `changes` browser tests run in order and build on each other, and the persistence suites
+  depend on the state the `writes` phase leaves. A failure early in `writes` therefore stops the rest.
 - **One expectation was corrected during Phase 0.** Two not-found tests first asserted HTTP 404. The
   project route streams behind a loading boundary, so Next.js sends 200 before the backend answers and
   marks the page `noindex`. The tests now assert the not-found state, the absence of project content
@@ -100,7 +369,6 @@ Reference screenshots are saved on every run to `test-results/screenshots/`
   its prefetch to settle before clicking. It then passed 8 of 8 repeats.
 - Only Microsoft Edge (Chromium) is exercised. Firefox and WebKit are not.
 - The backend JavaScript is not type-checked by `tsc`; it is covered by unit tests and ESLint.
-- Compressed Playwright traces are not scanned for secrets (they are git-ignored and only kept on failure).
 - No visual-regression, accessibility-audit, load or coverage-threshold tests yet.
-- Integration and end-to-end runs reset the runtime data store to the seed. Acceptable while the store
-  is read-only synthetic data; this must change before real data is ingested.
+- Resolved in Phase 1: integration and end-to-end runs used to reset the runtime data store to the
+  seed. They now run on a temporary store of their own and never reset the demo workspace.

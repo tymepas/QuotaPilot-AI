@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { canConnect, lanAddresses } from "./helpers";
 
 test.describe("Loading, empty-result and client failure states", () => {
   test("a loading state is shown while a project is being fetched", async ({ page }) => {
@@ -91,6 +92,26 @@ test.describe("Loading, empty-result and client failure states", () => {
     await expect(page.getByTestId("error-panel")).toHaveCount(0);
   });
 
+  test("an unknown address shows not found, with the live workspace and clock, not a build-time copy", async ({ page }) => {
+    const response = await page.goto("/no-such-page");
+    expect(response?.status()).toBe(404);
+    await expect(page.getByTestId("not-found")).toBeVisible();
+    await expect(page.getByTestId("runtime-mode")).toHaveAttribute("data-mode", "test");
+    await expect(page.getByTestId("runtime-mode")).toHaveAttribute("data-clock", "TEST_CLOCK");
+    await expect(page.getByTestId("changes-status")).toHaveText("Read-only");
+  });
+
+  // What the web server is bound to. It holds the operator session and the grant signing key, so it
+  // must not be offered to the network. A connection from this machine to its own LAN address reaches
+  // a server that listens on all interfaces and is refused by one that listens on loopback only, so
+  // this is a real test of the BINDING. It says nothing about a firewall.
+  test("the dashboard listens on the loopback address only, not on the network", async ({ baseURL }) => {
+    const port = Number(new URL(baseURL ?? "").port);
+    expect(port).toBe(3100);
+    expect(await canConnect("127.0.0.1", port)).toBe(true);
+    for (const address of lanAddresses()) expect(await canConnect(address, port), `reachable on ${address}`).toBe(false);
+  });
+
   test("the health endpoint reports a remote Graft call and MCP discovery, with no secrets", async ({ request }) => {
     const response = await request.get("/api/health");
     expect(response.status()).toBe(200);
@@ -100,11 +121,14 @@ test.describe("Loading, empty-result and client failure states", () => {
     expect(body.graft.remotePid).not.toBe(body.webServer.pid);
     expect(body.graft.remoteNodeVersion).toMatch(/^v22\./);
     expect(body.mcp.ok).toBe(true);
-    expect(body.mcp.tools.sort()).toEqual(
-      ["getPortfolioOverview", "getProjectDetails", "getProjectPerformance", "getProjectSnapshots", "getServiceHealth", "listProjects"]);
+    expect(body.mcp.toolCount).toBe(19);
+    expect(body.mcp.tools).toEqual(expect.arrayContaining(["getPortfolioOverview", "getProjectDetails", "getProjectVendors", "getAuditTrail", "previewSnapshot", "registerProject", "importCsv"]));
+    expect(body.graft.clockMode).toBe("TEST_CLOCK");
     const text = JSON.stringify(body);
     expect(text).not.toMatch(/eyJ[A-Za-z0-9_-]{8,}\./);
     expect(text).not.toMatch(/sk-[A-Za-z0-9_-]{16,}/);
     expect(text).not.toMatch(/GC_PROJECT_KEY|OPENAI_API_KEY/);
+    // The health report holds no key material and names no folder.
+    expect(text).not.toMatch(/PRIVATE KEY|session-secret|fieldwork\.json|AppData/);
   });
 });

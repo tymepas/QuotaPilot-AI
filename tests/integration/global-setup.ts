@@ -1,29 +1,21 @@
-// Integration tests run against the REAL native GraftCode Gateway.
+// Integration tests run against the REAL native GraftCode Gateway, and only inside the
+// isolated environment that scripts/run-tests.mjs creates: a temporary, marked test store
+// with a run ID of its own, served by a separate Gateway instance on its own ports.
 //
-// Setup: restore the deterministic synthetic data, then make sure the Gateway is running.
-// If this run had to start it, this run also stops it afterwards. A Gateway that was
-// already running is left exactly as it was found.
+// This setup starts and resets nothing. It only refuses to run when that environment is
+// missing, so these tests can never reach the demo workspace or an operational store.
 
-import { execFileSync } from "node:child_process";
-import path from "node:path";
-import { fileURLToPath } from "node:url";
+const REQUIRED = [
+  "QUOTAPILOT_TEST_RUN_ID", "QUOTAPILOT_TEST_DATASET_ID", "QUOTAPILOT_TEST_PHASE", "QUOTAPILOT_TEST_STORE_DIR",
+  "QUOTAPILOT_GRAFT_HOST", "QUOTAPILOT_MCP_URL", "QUOTAPILOT_SECURITY_DIR",
+];
 
-const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
-const node = (script: string, args: string[] = [], stdio: "inherit" | "pipe" = "pipe") =>
-  execFileSync(process.execPath, [path.join(ROOT, script), ...args], { cwd: ROOT, stdio, encoding: "utf8" });
-
-export default function setup(): () => void {
-  node("services/fieldwork/tools/reset-data.js");
-
-  let startedHere = false;
-  try {
-    node("scripts/gateway.mjs", ["status"]);
-  } catch {
-    node("scripts/gateway.mjs", ["start"], "inherit");
-    startedHere = true;
+export default async function setup(): Promise<void> {
+  const missing = REQUIRED.filter((name) => !(process.env[name] ?? "").trim());
+  if (missing.length > 0) {
+    throw new Error(`Integration tests must be started with "npm run test:integration" (isolated test store and Gateway). Missing: ${missing.join(", ")}.`);
   }
-
-  return () => {
-    if (startedHere) node("scripts/gateway.mjs", ["stop"], "inherit");
-  };
+  const statusUrl = process.env.QUOTAPILOT_MCP_URL!.replace(/\/mcp$/, "/status");
+  const res = await fetch(statusUrl, { signal: AbortSignal.timeout(5000) }).catch(() => null);
+  if (!res?.ok) throw new Error("The isolated test Gateway is not reachable.");
 }

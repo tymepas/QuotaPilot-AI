@@ -1,6 +1,6 @@
 {
   "name": "quotapilot-ai",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "description": "QuotaPilot AI: Intelligent Market Research Fieldwork Operations Copilot",
   "workspaces": [
@@ -22,12 +22,16 @@
     "data:reset": "node services/fieldwork/tools/reset-data.js",
     "data:build-seed": "node services/fieldwork/tools/build-seed.js",
     "test:unit": "vitest run --project unit",
-    "test:integration": "vitest run --project integration",
-    "test:e2e": "npm run build && playwright test",
+    "test:integration": "node scripts/run-tests.mjs integration",
+    "test:e2e": "node scripts/run-tests.mjs e2e",
     "lint": "eslint .",
     "typecheck": "tsc -p web/tsconfig.json --noEmit && tsc -p tsconfig.json --noEmit",
     "security:scan": "node scripts/scan-secrets.mjs",
-    "verify": "node scripts/verify.mjs"
+    "verify": "node scripts/verify.mjs",
+    "demo:reset": "node services/fieldwork/tools/reset-data.js --demo",
+    "network:check": "node scripts/network-check.mjs",
+    "operator:init": "node scripts/operator-init.mjs",
+    "operator:set-code": "node scripts/operator-init.mjs --prompt"
   },
   "devDependencies": {
     "@playwright/test": "1.65.2",
