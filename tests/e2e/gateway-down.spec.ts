@@ -32,6 +32,15 @@ test.describe("Gateway unavailable", () => {
     await page.goto("/projects/QP-2602");
     await expect(page.getByTestId("error-panel")).toHaveAttribute("data-error-kind", "GATEWAY_UNAVAILABLE");
     await expect(page.getByTestId("project-detail")).toHaveCount(0);
+    // Phase 2 analytical views and the simulator: the same truthful state, no figures, no candidate plans.
+    for (const path of ["/projects/QP-2602/performance", "/projects/QP-2602/quotas", "/projects/QP-2602/vendors", "/projects/QP-2602/quality", "/projects/QP-2602/recovery", "/vendors", "/recovery"]) {
+      await page.goto(path);
+      await expect(page.getByTestId("error-panel"), path).toHaveAttribute("data-error-kind", "GATEWAY_UNAVAILABLE");
+    }
+    await expect(page.getByTestId("candidates")).toHaveCount(0);
+    await page.goto("/projects/QP-2602/recovery?run=1&use=CM-2602-01");
+    await expect(page.getByTestId("error-panel")).toHaveAttribute("data-error-kind", "GATEWAY_UNAVAILABLE");
+    await expect(page.getByTestId("simulation-result")).toHaveCount(0);
   });
 
   test("this second web server also listens on the loopback address only", async ({ baseURL }) => {

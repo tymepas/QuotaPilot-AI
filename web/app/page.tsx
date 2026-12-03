@@ -1,4 +1,5 @@
-import { CalendarClock, ClipboardList, Hourglass, ListChecks, Siren, Target } from "lucide-react";
+import { CalendarClock, ClipboardList, Grid3x3, Hourglass, ListChecks, ShieldAlert, Siren, Target, TestTubeDiagonal, Timer } from "lucide-react";
+import { AttentionQueue } from "@/components/analytics/AttentionQueue";
 import Link from "next/link";
 import { ProjectTable } from "@/components/ProjectTable";
 import { RiskDistribution } from "@/components/RiskDistribution";
@@ -6,19 +7,19 @@ import { RiskBadge } from "@/components/status";
 import { Card, CardHeader, EmptyState, ErrorPanel, KpiCard, PageHeader } from "@/components/ui";
 import { CLOCK_LABELS, formatCount, formatDateTime, formatDay, formatPct, formatRemaining } from "@/lib/format";
 import { toErrorView, type ErrorView } from "@/lib/server/errors";
-import { getPortfolioOverview, listProjects } from "@/lib/server/fieldwork";
-import type { Meta, Portfolio, ProjectSummary } from "@/lib/schemas";
+import { getPortfolioIntelligence, getPortfolioOverview, listProjects } from "@/lib/server/fieldwork";
+import type { Meta, Portfolio, PortfolioIntelligence, ProjectSummary } from "@/lib/schemas";
 
 export const dynamic = "force-dynamic";
 
 type Loaded =
-  | { ok: true; portfolio: Portfolio; projects: ProjectSummary[]; meta: Meta }
+  | { ok: true; portfolio: Portfolio; projects: ProjectSummary[]; meta: Meta; intel: PortfolioIntelligence }
   | { ok: false; error: ErrorView };
 
 async function load(): Promise<Loaded> {
   try {
-    const [portfolio, list] = await Promise.all([getPortfolioOverview(), listProjects()]);
-    return { ok: true, portfolio: portfolio.data, projects: list.data.projects, meta: portfolio.meta };
+    const [portfolio, list, intel] = await Promise.all([getPortfolioOverview(), listProjects(), getPortfolioIntelligence("{}")]);
+    return { ok: true, portfolio: portfolio.data, projects: list.data.projects, meta: portfolio.meta, intel: intel.data };
   } catch (err) {
     return { ok: false, error: toErrorView(err) };
   }
@@ -43,7 +44,9 @@ export default async function CommandCentrePage() {
     );
   }
 
-  const { portfolio, projects, meta } = result;
+  const { portfolio, projects, meta, intel } = result;
+  const k = intel.kpis;
+  const coverage = (t: { projectsReporting: number; projectsInScope: number }) => (t.projectsReporting === t.projectsInScope ? `all ${t.projectsInScope} active projects reporting` : `${t.projectsReporting} of ${t.projectsInScope} active projects reporting`);
   if (projects.length === 0) {
     return (
       <div className="flex flex-col gap-6">
@@ -112,6 +115,23 @@ export default async function CommandCentrePage() {
           />
         </div>
       </section>
+
+      <section aria-label="Operational KPIs" data-testid="operational-kpis" className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-3 xl:grid-cols-6">
+        <KpiCard label="Gross completes" value={formatCount(k.grossCompletes.value)} hint={coverage(k.grossCompletes)} icon={ListChecks} testId="kpi-gross" />
+        <KpiCard label="Confirmed rejections" value={formatCount(k.confirmedRejections.value)} hint={coverage(k.confirmedRejections)} icon={ShieldAlert} testId="kpi-rejections" />
+        <KpiCard label="Pending quality review" value={formatCount(k.pendingReview.value)} hint={<span data-testid="kpi-pending-coverage">{coverage(k.pendingReview)}; the rest not reported</span>} icon={TestTubeDiagonal} testId="kpi-pending" />
+        <KpiCard label={`Deadlines in ${k.upcomingDeadlines.horizonDays} days`} value={formatCount(k.upcomingDeadlines.count)} hint={k.upcomingDeadlines.projects.map((p) => p.projectId).join(", ") || "None"} icon={Timer} testId="kpi-upcoming-deadlines" />
+        <KpiCard label="Critical quota cells" value={formatCount(k.criticalQuotaCells.count)} hint={k.criticalQuotaCells.projectIds.join(", ") || "None"} icon={Grid3x3} testId="kpi-critical-cells" tone={k.criticalQuotaCells.count > 0 ? "attention" : "default"} />
+        <KpiCard label="Requiring intervention" value={formatCount(k.projectsRequiringIntervention.count)} hint={k.projectsRequiringIntervention.definition} icon={Siren} testId="kpi-intervention" tone="attention" />
+      </section>
+      <p data-testid="kpi-status-split" className="-mt-3 text-xs text-slate-500">
+        Active projects by status: {k.critical} critical · {k.watchOrAtRisk} watch or at risk ({k.atRisk} at risk, {k.watch} watch) · {k.insufficientData} with insufficient data · {k.softLaunchReview} in soft launch review · {k.onTrack} on track. {k.notes.totals}
+      </p>
+
+      <Card>
+        <CardHeader title="Operational attention" description="Priority queue of the most important issues across active projects, ordered by severity then nearest deadline. Each item shows its evidence and links to the analysis." action={<Link href="/projects" className="text-xs font-semibold text-teal-700 hover:text-teal-800">Filter by client, market or stage</Link>} />
+        <AttentionQueue items={intel.attention.items} limit={8} note={intel.attention.note} />
+      </Card>
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-5">
         <Card className="lg:col-span-3">

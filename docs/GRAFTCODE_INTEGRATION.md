@@ -11,11 +11,11 @@ instance for tests.
 |---|---|
 | Gateway | **1.5.1**, native Windows `gg.exe` (x64), local. Banner: `Gateway 1.5.1 / Your code. Every language.` |
 | Embedded runtime | Node.js 22.18 (`HypertubeNodejs2218RuntimeNative.dll`), unpacked to `.graftcode/1.5.1/` on first run |
-| Hosted module | `services/fieldwork/package.json` (`quotapilot-fieldwork` 0.2.1, CommonJS, `main: index.js`), exporting two classes: `FieldworkService` and `FieldworkOperations` |
+| Hosted module | `services/fieldwork/package.json` (`quotapilot-fieldwork` 0.3.2, CommonJS, `main: index.js`), exporting two classes: `FieldworkService` and `FieldworkOperations` |
 | Start command (demo instance) | `gg.exe .\services\fieldwork\package.json --port 80 --httpPort 81 --gatewayName quotapilot-ai` |
 | Start command (test instance) | `gg.exe .\services\fieldwork\package.json --port 8090 --httpPort 8091 --gatewayName quotapilot-ai-test` |
 | Project key | `GC_PROJECT_KEY` in the Gateway process environment only (not on the command line) |
-| Generated client | `@graft/npm-quotapilot-fieldwork@0.2.1`, from the project's `grft.dev` registry |
+| Generated client | `@graft/npm-quotapilot-fieldwork@0.3.2`, from the project's `grft.dev` registry |
 | Graft transport | WebSocket `ws://127.0.0.1:80/ws` (test instance: `ws://127.0.0.1:8090/ws`) |
 | MCP endpoint | `http://127.0.0.1:81/mcp` (test instance: `http://127.0.0.1:8091/mcp`). Streamable HTTP, protocol `2025-06-18`, server `graftcode-gateway` 0.1.0 |
 | MCP tools | **19**, named exactly as the methods: 11 read, 3 preview, 5 write |
@@ -203,7 +203,7 @@ read-only integration phase previews a registration in the real Gateway for `Ame
 Install command, copied from the Gateway log (also served at `http://127.0.0.1:81/npm`):
 
 ```
-npm install --registry https://grft.dev/<registry-id>__graftcode @graft/npm-quotapilot-fieldwork@0.2.1
+npm install --registry https://grft.dev/<registry-id>__graftcode @graft/npm-quotapilot-fieldwork@0.3.2
 ```
 
 `npm run graft:sync` reads that line from `logs/gateway.log`, writes the scoped registry entry
@@ -217,7 +217,31 @@ About the package: ESM with a CommonJS build, depends on `hypertube-nodejs-sdk` 
 exports `GraftConfig`, `FieldworkService` and `FieldworkOperations`. The static methods of both classes
 return `Promise<string>`.
 
-**Version 0.2.1 and sync state on this machine (3 December 2026).** The backend package and the
+**Version 0.3.2 (Phase 2 targeted review, 4 December 2026).** No signature changed. The simulation
+result gained `outcome.conditions`, new issue codes (`COMMITMENT_OVERDUE`, `DELIVERY_DATE_IN_PAST`,
+`NO_TIME_BEFORE_DEADLINE`, `QUOTA_CAPACITY_OVERLAP`) and the vendor view an `OVERDUE` commitment timing,
+so the version was raised, the demo Gateway restarted (its workspace was not reset) and
+`npm run graft:sync` installed `@graft/npm-quotapilot-fieldwork@0.3.2`. `tools/list` still returns 27 tools.
+
+**Version 0.3.1 (Phase 2 acceptance corrections, 3 December 2026).** No signature changed. The
+simulation's published return description gained `FEASIBLE_PENDING_BUDGET`, and commitments gained
+the optional `capacityBasis` (with the CSV column `capacity_basis`), so the version was raised, the
+Gateway restarted and `npm run graft:sync` installed `@graft/npm-quotapilot-fieldwork@0.3.1`. Do not
+edit `services/fieldwork/package.json` with PowerShell 5.1 `Set-Content -Encoding utf8`: it adds a
+byte-order mark and the Gateway then refuses to load the module (observed and corrected).
+
+**Version 0.3.0 (Phase 2, 3 December 2026).** Eight read-only analytical methods were added to
+`FieldworkService` (see [PHASE2_ANALYTICS.md](PHASE2_ANALYTICS.md)); no existing signature changed,
+and `getServiceHealth` now also lists `methods.analysis` and `analyticsVersion`. The backend package
+was raised to 0.3.0, the demo Gateway restarted (its log printed the 0.3.0 install command) and
+`npm run graft:sync` installed `@graft/npm-quotapilot-fieldwork@0.3.0` into the web workspace and
+`package-lock.json`. The generated `.d.ts` contains all 22 `FieldworkService` and 5
+`FieldworkOperations` methods; `tools/list` on the live Gateway returns 27 tools with the JSDoc first
+sentences as descriptions. The integration tests check, for every project, that each analytical
+method returns the same result through the generated client, through MCP and from the in-process
+engine.
+
+**Version 0.2.1 and sync state on this machine (3 December 2026, Phase 1).** The backend package and the
 generated client moved from 0.2.0 to 0.2.1. No method signature changed. The version was raised
 because what the Gateway publishes had changed since 0.2.0 was generated: the first sentences of the
 five write methods and the parameter and return descriptions were reworded, and the behaviour behind
@@ -265,7 +289,7 @@ Verified with raw HTTP requests (`tests/support/mcp-client.ts`), no SDK and no m
 1. `initialize` → protocol `2025-06-18`, `serverInfo { name: "graftcode-gateway", version: "0.1.0" }`,
    capabilities `{ tools: { listChanged: true } }`, and an `Mcp-Session-Id` response header.
 2. `notifications/initialized` → HTTP 202.
-3. `tools/list` → 19 tools, each with the description and input schema derived from the JSDoc.
+3. `tools/list` → 27 tools since 0.3.0 (19 in Phase 1), each with the description and input schema derived from the JSDoc.
 4. `tools/call` → `content[0].text` holds a **JSON-encoded string of the method's JSON text**, so it is
    decoded twice.
 5. A backend error (unknown project, refused change) comes back as a normal tool result whose envelope

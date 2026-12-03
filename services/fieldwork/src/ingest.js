@@ -25,8 +25,8 @@ const { RULES, STAGES } = require('./rules');
 const FUTURE_TOLERANCE_MS = 5 * 60 * 1000;
 const SNAPSHOT_VALUE_FIELDS = [...model.SNAPSHOT_COUNT_FIELDS, 'medianLoiMinutes', 'reportedIncidencePct'];
 const VENDOR_VALUE_FIELDS = [...model.VENDOR_COUNT_FIELDS, 'reportedIncidencePct', 'medianLoiMinutes', 'cpi', 'currency'];
-const ALLOCATION_VALUE_FIELDS = ['allocatedCompletes', 'cpi', 'currency', 'status'];
-const COMMITMENT_VALUE_FIELDS = ['vendorId', 'projectId', 'quotaCellId', 'additionalValidCompletes', 'deliverBy', 'cpi', 'currency', 'status', 'sourceNote', 'updatedAt'];
+const ALLOCATION_VALUE_FIELDS = ['allocatedCompletes', 'cpi', 'currency', 'cpiBasis', 'status'];
+const COMMITMENT_VALUE_FIELDS = ['vendorId', 'projectId', 'quotaCellId', 'additionalValidCompletes', 'deliverBy', 'cpi', 'currency', 'cpiBasis', 'capacityBasis', 'status', 'sourceNote', 'updatedAt'];
 const PROJECT_VALUE_FIELDS = [
   'projectId', 'projectName', 'clientName', 'market', 'marketCode', 'audience', 'fieldworkStage', 'targetSample', 'expectedIncidencePct',
   'incidencePolicy', 'expectedLoiMinutes', 'currency', 'clientCpi', 'budget', 'startAt', 'fullLaunchAt', 'deadlineAt', 'clientDeliveryAt',

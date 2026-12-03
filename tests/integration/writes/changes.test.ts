@@ -241,6 +241,36 @@ describe("authorised changes", () => {
     expect(scoped.events.map((e: AnyData) => [e.operation, e.eventType])).toEqual([["registerProject", "REPLAY"], ["registerProject", "CHANGE"]]);
   });
 
+  it("analysis and recovery simulation consume no grant and append no event, on a store with saved changes", async () => {
+    // A grant minted BEFORE the simulations, used AFTER them: if anything had consumed it, it would be refused as a replay.
+    const args = [JSON.stringify({ projectId: "QP-2604", snapshotAt: "2026-12-03T08:50:00Z", grossCompletes: 885, rejectedCompletes: 18 })];
+    const grant = mintGrant("recordSnapshot", args);
+    const before = await storeState();
+    const storeFile = path.join(RUN.storeDir, "fieldwork.json");
+    const usedBefore = JSON.parse(fs.readFileSync(storeFile, "utf8")).usedGrants.length;
+
+    const revision = before.revision;
+    for (const projectId of ["QP-2701", "QP-2602", "QP-2604", "QP-2605"]) {
+      for (const method of ["getSurveyPerformance", "getQuotaIntelligence", "getVendorIntelligence", "getQualityIntelligence", "getDeliveryForecast", "getRecoveryOptions"]) {
+        expect((await graft(method, projectId)).ok, `${method} ${projectId}`).toBe(true);
+      }
+      const scenario = JSON.stringify({ projectId, expectedRevision: revision, actions: [{ type: "EXTEND_DEADLINE", hours: 72 }] });
+      expect(dataOf(await graft("simulateRecoveryScenario", scenario))).toMatchObject({ simulationOnly: true, appliedChanges: [], context: { revision } });
+      expect(dataOf(await mcp.callEnvelope<AnyData>("simulateRecoveryScenario", { scenarioJson: scenario }))).toMatchObject({ simulationOnly: true, appliedChanges: [] });
+    }
+    expect(dataOf(await mcp.callEnvelope<AnyData>("getPortfolioIntelligence", { filtersJson: "{}" })).projects).toHaveLength(9 + CONCURRENT.length);
+    // A scenario that breaks constraints is still only a simulation.
+    const violating = JSON.stringify({ projectId: "QP-2602", availableBudget: 1, budgetCurrency: "EUR", actions: [{ type: "USE_COMMITMENT", commitmentId: "CM-2602-01", completes: 500 }] });
+    expect(dataOf(await graft("simulateRecoveryScenario", violating)).outcome.status).toBe("CONSTRAINT_VIOLATION");
+
+    expect(await storeState()).toEqual(before);
+    expect(JSON.parse(fs.readFileSync(storeFile, "utf8")).usedGrants).toHaveLength(usedBefore);
+    expect(dataOf(await graft("getAuditTrail", "ALL")).total).toBe(before.auditEventCount);
+
+    // The grant minted before the simulations was not consumed by them.
+    expect(dataOf(await operate("recordSnapshot", args, grant))).toMatchObject({ saved: true, eventType: "CHANGE", revision: before.revision + 1 });
+  });
+
   it("records the resulting state for the persistence phase", async () => {
     // A last change whose grant is replayed after the Gateway restart.
     const args = [JSON.stringify({ projectId: "QP-2601", snapshotAt: "2026-12-03T08:40:00Z", grossCompletes: 665, rejectedCompletes: 21 })];

@@ -6,7 +6,7 @@
  * Gateway discovers them from package.json and serves each one both as a generated Graft
  * method and as a native MCP tool. There is no server, route, schema or MCP code here.
  *
- *   FieldworkService      reads and previews. Never changes data.
+ *   FieldworkService      reads, previews, analytics and recovery simulation. Never changes data.
  *   FieldworkOperations   mutations. Every one is denied unless it carries a valid, signed,
  *                         single-use operator grant minted by the trusted web server
  *                         (see src/auth.js). The Gateway itself authenticates nobody, so
@@ -23,7 +23,7 @@
  * All records are SYNTHETIC demonstration data.
  */
 const crypto = require('node:crypto');
-const { RULES, RISK_LABELS, STAGES, INCIDENCE_POLICIES, THRESHOLD_UNITS, OVERRIDE_BOUNDS } = require('./src/rules');
+const { RULES, RISK_LABELS, STAGES, INCIDENCE_POLICIES, THRESHOLD_UNITS, OVERRIDE_BOUNDS, ANALYTICS } = require('./src/rules');
 const { parseTimestamp, CalculationError } = require('./src/calculations');
 const store = require('./src/store');
 const model = require('./src/model');
@@ -31,6 +31,8 @@ const csv = require('./src/csv');
 const auth = require('./src/auth');
 const ingest = require('./src/ingest');
 const performance = require('./src/performance');
+const analytics = require('./src/analytics');
+const recovery = require('./src/recovery');
 const pkg = require('./package.json');
 
 const { ServiceError } = store;
@@ -43,6 +45,10 @@ const READ_METHODS = [
   'getProjectVendors', 'getAuditTrail', 'getRegistrationOptions', 'listImportTemplates', 'getImportTemplate',
 ];
 const PREVIEW_METHODS = ['previewProjectRegistration', 'previewSnapshot', 'previewCsvImport'];
+const ANALYSIS_METHODS = [
+  'getPortfolioIntelligence', 'getSurveyPerformance', 'getQuotaIntelligence', 'getVendorIntelligence', 'getQualityIntelligence',
+  'getDeliveryForecast', 'getRecoveryOptions', 'simulateRecoveryScenario',
+];
 const WRITE_METHODS = ['registerProject', 'recordSnapshot', 'importCsv', 'recordSoftLaunchReview', 'updateFieldworkStage'];
 
 /**
@@ -248,7 +254,7 @@ function mutate(operation, args, grant, apply) {
 class FieldworkService {
   /**
    * Reports that the fieldwork service is running, with its runtime mode, dataset, clock, rules version and whether changes are enabled (read-only).
-   * @returns {string} JSON text: { ok, data: { status, mode, writes, runtime, dataset, clock, rulesVersion, methods }, meta }.
+   * @returns {string} JSON text: { ok, data: { status, mode, writes, runtime, dataset, clock, rulesVersion, analyticsVersion, methods }, meta }.
    */
   static getServiceHealth() {
     return respond(({ dataset, source, clock, location }) => ({
@@ -285,7 +291,8 @@ class FieldworkService {
       },
       clock: { mode: clock.mode, referenceTime: toIso(clock.nowMs), fixed: clock.mode !== 'SYSTEM' },
       rulesVersion: RULES.version,
-      methods: { read: READ_METHODS, preview: PREVIEW_METHODS, write: WRITE_METHODS },
+      analyticsVersion: ANALYTICS.version,
+      methods: { read: READ_METHODS, preview: PREVIEW_METHODS, analysis: ANALYSIS_METHODS, write: WRITE_METHODS },
     }));
   }
 
@@ -474,6 +481,92 @@ class FieldworkService {
    */
   static previewCsvImport(kind, csvText) {
     return preview((dataset, ctx, meta) => ingest.applyCsvImport(dataset, csvKind(kind), csvText, ctx, meta));
+  }
+
+  /**
+   * Gets the portfolio command centre for a filtered scope: KPIs with reporting coverage, the monitoring table and a rule-based priority queue of operational issues with evidence (read-only).
+   * @param {string} filtersJson JSON object text of filters, or {} for all projects: {"search":"","client":"","market":"","stage":"FULL_LAUNCH","risk":"CRITICAL","freshness":"STALE","deadlineWithinDays":3,"sort":"deadlineAt","direction":"ASC"}. Every field is optional; an unknown field is refused.
+   * @returns {string} JSON text: { ok, data: { scope, filtersApplied, kpis, attention, projects, filterOptions }, meta }. Aggregates cover active projects in scope; unknown figures are left out and counted, never taken as 0.
+   */
+  static getPortfolioIntelligence(filtersJson) {
+    return respond(({ dataset, nowMs }) => {
+      const { filters, errors } = analytics.parsePortfolioFilters(parsePayload(filtersJson));
+      if (errors.length > 0) throw new ServiceError('INVALID_FILTERS', `${errors.length} filter problem${errors.length === 1 ? '' : 's'} found.`, { errors });
+      return analytics.buildPortfolioIntelligence(dataset, nowMs, filters);
+    });
+  }
+
+  /**
+   * Analyses one project's survey performance: traffic outcomes, incidence by policy with comparability, LOI, interval changes, local calendar days, completion checkpoints and evidence-backed findings with hypotheses (read-only).
+   * @param {string} projectId Project ID, for example QP-2601.
+   * @returns {string} JSON text: { ok, data: { context, traffic, conversion, incidence, loi, series, intervals, calendarDays, checkpoints, corrections, findings }, meta }. Findings carry a stable code, severity, basis (OBSERVED, CALCULATED, PROJECTION, MISSING_DATA, HUMAN_DECISION) and evidence; hypotheses are not established causes.
+   */
+  static getSurveyPerformance(projectId) {
+    return respond(({ dataset, nowMs }) => analytics.buildSurveyPerformance(dataset, findProject(dataset, projectId), nowMs));
+  }
+
+  /**
+   * Analyses one project's quota groups and cells: hard and soft targets, latest counts, required and observed pace, baseline cell projections, risk status, joint feasibility and outstanding hard requirements, never summing overlapping groups (read-only).
+   * @param {string} projectId Project ID, for example QP-2604.
+   * @returns {string} JSON text: { ok, data: { context, deliveryStatus, summary, jointFeasibility, groups, outstandingHardRequirements, findings, notes }, meta }.
+   */
+  static getQuotaIntelligence(projectId) {
+    return respond(({ dataset, nowMs }) => analytics.buildQuotaIntelligence(dataset, findProject(dataset, projectId), nowMs));
+  }
+
+  /**
+   * Analyses vendor performance for one project (allocations, delivery, rates with their denominators, pace, capacity and commitment status, comparison and data coverage), or across the portfolio with ALL; no composite vendor score is formed (read-only).
+   * @param {string} projectId Project ID, for example QP-2605, or ALL for the portfolio vendor overview.
+   * @returns {string} JSON text: { ok, data: { context, vendors, comparison, capacity, findings, notes }, meta } for a project, or { ok, data: { scope, vendors, notes }, meta } for ALL.
+   */
+  static getVendorIntelligence(projectId) {
+    return respond(({ dataset, nowMs }) => {
+      if (typeof projectId === 'string' && projectId.trim().toUpperCase() === 'ALL') return analytics.buildPortfolioVendors(dataset, nowMs);
+      return analytics.buildVendorIntelligence(dataset, findProject(dataset, projectId), nowMs);
+    });
+  }
+
+  /**
+   * Analyses one project's quality position: confirmed rejections, pending review, net valid, replacement requirement, falls in net valid, reopened quota requirements and vendor-level rejections where reported (read-only).
+   * @param {string} projectId Project ID, for example QP-2605.
+   * @returns {string} JSON text: { ok, data: { context, definitions, position, series, intervals, reopenedQuotaRequirements, vendors, findings }, meta }.
+   */
+  static getQualityIntelligence(projectId) {
+    return respond(({ dataset, nowMs }) => analytics.buildQualityIntelligence(dataset, findProject(dataset, projectId), nowMs));
+  }
+
+  /**
+   * Explains one project's baseline delivery forecast step by step: observed net valid, required and observed pace, the illustrative constant-pace projection, quota-level projections, evidence availability and assumptions; vendor capacity is never part of it (read-only).
+   * @param {string} projectId Project ID, for example QP-2602.
+   * @returns {string} JSON text: { ok, data: { context, state, observed, time, pace, baseline, timeToTarget, quota, evidence, assumptions, explanation, risk }, meta }. No probability is given; the projection is not a guarantee.
+   */
+  static getDeliveryForecast(projectId) {
+    return respond(({ dataset, nowMs }) => analytics.buildDeliveryForecast(dataset, findProject(dataset, projectId), nowMs));
+  }
+
+  /**
+   * Lists one project's recovery inputs and deterministic candidate scenarios (baseline, confirmed commitments, lowest known cost, conditional capacity, hypothetical extension, escalation), each already simulated; simulation only, nothing is changed (read-only).
+   * @param {string} projectId Project ID, for example QP-2602.
+   * @returns {string} JSON text: { ok, data: { context, notice, baseline, quota, commitments, vendors, quotaCells, candidates, candidateOrdering }, meta }.
+   */
+  static getRecoveryOptions(projectId) {
+    return respond(({ dataset, nowMs }) => recovery.buildRecoveryOptions(dataset, findProject(dataset, projectId), nowMs));
+  }
+
+  /**
+   * Simulates one recovery scenario against the recorded data and returns delivery, quota, cost, budget, constraint, approval and assumption findings; simulation only, it changes no data, deadline, quota, CPI or allocation (read-only).
+   * @param {string} scenarioJson JSON object text: {"projectId":"QP-2602","expectedRevision":0,"availableBudget":600,"budgetCurrency":"EUR","actions":[{"type":"USE_COMMITMENT","commitmentId":"CM-2602-01","completes":120},{"type":"REQUEST_ADDITIONAL","vendorId":"VN-102","completes":50,"cpi":4.5,"currency":"EUR","cpiBasis":"VALID_COMPLETE"},{"type":"EXTEND_DEADLINE","hours":48},{"type":"RELAX_QUOTA","cellId":"A55P","newTarget":200}]}. Unknown fields are refused; omit availableBudget when unknown.
+   * @returns {string} JSON text: { ok, data: { simulationOnly, notice, appliedChanges, outcome, aggregate, quota, contributions, cost, budget, deadline, issues, approvals, uncertainties, assumptions, evidence }, meta }. outcome.status is FEASIBLE, FEASIBLE_PENDING_BUDGET, FEASIBLE_IF_APPROVED, CONDITIONAL, INFEASIBLE, INDETERMINATE, CONSTRAINT_VIOLATION or NOT_APPLICABLE.
+   */
+  static simulateRecoveryScenario(scenarioJson) {
+    return respond(({ dataset, nowMs }) => {
+      const { scenario, errors } = recovery.parseScenario(parsePayload(scenarioJson), dataset);
+      if (errors.length > 0) throw new ServiceError('INVALID_SCENARIO', `The scenario has ${errors.length} problem${errors.length === 1 ? '' : 's'}; nothing was simulated.`, { errors: errors.slice(0, MAX_LISTED_PROBLEMS) });
+      if (scenario.expectedRevision !== null && scenario.expectedRevision !== dataset.revision) {
+        throw new ServiceError('STALE_REVISION', `The data changed since the scenario was prepared (revision ${scenario.expectedRevision}, now ${dataset.revision}). Reload the recovery options and simulate again.`, { expectedRevision: scenario.expectedRevision, currentRevision: dataset.revision });
+      }
+      return recovery.simulate(dataset, scenario, nowMs);
+    });
   }
 }
 

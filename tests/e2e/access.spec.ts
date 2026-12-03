@@ -68,7 +68,10 @@ test.describe("Operator access", () => {
     const session = (await context.cookies()).find((cookie) => cookie.name === "qp_session")!;
     const [body, signature] = session.value.split(".");
     const forgedBody = Buffer.from(JSON.stringify({ sid: "forged-session-id-000000", op: "admin", exp: Date.now() + 3_600_000 })).toString("base64url");
-    for (const value of [`${forgedBody}.${signature}`, `${body}.${signature.slice(0, -2)}AA`, forgedBody]) {
+    // The edited signature must really differ: a signature that already ends in "AA" (about 1 in 256) would otherwise be unchanged.
+    const editedSignature = `${signature.slice(0, -2)}${signature.endsWith("AA") ? "BA" : "AA"}`;
+    expect(editedSignature).not.toBe(signature);
+    for (const value of [`${forgedBody}.${signature}`, `${body}.${editedSignature}`, forgedBody]) {
       await context.addCookies([{ ...session, value }]);
       await page.goto("/projects/new");
       await expect(page, value.slice(0, 12)).toHaveURL(/\/sign-in\?next=/);

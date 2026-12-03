@@ -36,6 +36,8 @@ is not repeated here. See "What is and is not covered on this machine today".
 | Static | ESLint, TypeScript, `next build` | whole repo | No | Code quality, types, a production build |
 | Security | `scripts/scan-secrets.mjs` | trackable files, browser bundle, logs and reports | No | No secret value or secret-shaped text is exposed; no security material, key file, `.env` file or runtime data store is tracked |
 
+Phase 2 added: unit tests for the analytics, the recovery engine and the time-zone rules (the rules are compared with full ICU data); the backend-to-web contract test parses every analytical output and every candidate simulation; integration tests (`tests/integration/analytics.test.ts`, and a writes-phase test in `writes/changes.test.ts`) prove Graft == MCP == engine for every project and that analysis and simulation change nothing, consume no grant and append no audit event; Playwright specs `analytics.spec.ts` and `recovery.spec.ts` check the backend's values in the views and drive the simulator form; the mobile and Gateway-down specs cover the new pages.
+
 Nothing in the integration or end-to-end layers is mocked. A test that uses no Gateway is a unit
 test and is called one, including the two files in `tests/unit/` that exercise the whole write path
 in process (`web-contract.test.ts`, `web-authorisation.test.ts`).

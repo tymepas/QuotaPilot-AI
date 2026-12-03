@@ -91,7 +91,7 @@ describe('the public surface', () => {
   it('keeps every mutation on FieldworkOperations and none on FieldworkService', () => {
     expect(staticMethods(FieldworkOperations)).toEqual([...WRITE_METHODS].sort());
     for (const method of WRITE_METHODS) expect(FieldworkService).not.toHaveProperty(method);
-    expect(staticMethods(FieldworkService)).toHaveLength(14);
+    expect(staticMethods(FieldworkService)).toHaveLength(22);
   });
   it('takes the grant as the last, required argument of every mutation', () => {
     for (const method of WRITE_METHODS) expect(FieldworkOperations[method]).toHaveLength(VALID_ARGS[method].length + 1);
@@ -1052,7 +1052,7 @@ describe('registration starts monitoring, nothing else', () => {
         riskLevel: 'INSUFFICIENT_DATA', riskLabel: 'Insufficient data', primaryReason: 'No fieldwork snapshot is available, so delivery cannot be assessed.',
       },
     }]);
-    expect(h.read('getServiceHealth').data.dataset).toMatchObject({ projectCount: 9, snapshotCount: 52, quotaObservationCount: 66, vendorObservationCount: 26 });
+    expect(h.read('getServiceHealth').data.dataset).toMatchObject({ projectCount: 9, snapshotCount: 52, quotaObservationCount: 112, vendorObservationCount: 26 });
 
     const details = h.read('getProjectDetails', 'QP-2701').data;
     expect(details.project).toMatchObject({ projectId: 'QP-2701', fieldworkStage: 'FULL_LAUNCH', targetSample: 300, clientCpi: null, budget: null, registeredBy: 'operator-1' });
@@ -1106,7 +1106,7 @@ describe('registration starts monitoring, nothing else', () => {
     expectUntouched(afterRegistration, SAVED_FILES);
 
     const saved = h.write('recordSnapshot', observation(50));
-    expect(saved).toMatchObject({ ok: true, data: { counts: { ...NO_COUNTS, created: 3 }, created: { snapshots: ['QP-2701-S01'], quotaObservations: ['QO-00067', 'QO-00068'] } } });
+    expect(saved).toMatchObject({ ok: true, data: { counts: { ...NO_COUNTS, created: 3 }, created: { snapshots: ['QP-2701-S01'], quotaObservations: ['QO-00113', 'QO-00114'] } } });
     expect(saved.data.impact[0].after).toMatchObject({ netValidCompletes: 110, remainingSample: 190, completionPct: 36.7, rejectionRatePct: 4.3, observedPerDay: null, riskLevel: 'INSUFFICIENT_DATA' });
     const quota = h.read('getProjectPerformance', 'QP-2701').data.quota;
     expect(quota).toMatchObject({ tracked: true, reported: true, groupCount: 1 });
@@ -1248,7 +1248,11 @@ describe('service health', () => {
     const { methods } = h.read('getServiceHealth').data;
     expect(methods.read).toHaveLength(11);
     expect(methods.preview).toEqual(['previewProjectRegistration', 'previewSnapshot', 'previewCsvImport']);
-    expect([...methods.read, ...methods.preview].sort()).toEqual(staticMethods(FieldworkService));
+    expect(methods.analysis).toEqual([
+      'getPortfolioIntelligence', 'getSurveyPerformance', 'getQuotaIntelligence', 'getVendorIntelligence', 'getQualityIntelligence',
+      'getDeliveryForecast', 'getRecoveryOptions', 'simulateRecoveryScenario',
+    ]);
+    expect([...methods.read, ...methods.preview, ...methods.analysis].sort()).toEqual(staticMethods(FieldworkService));
     expect([...methods.write].sort()).toEqual(staticMethods(FieldworkOperations));
     expect(methods.write).toEqual(WRITE_METHODS);
   });
@@ -1257,7 +1261,7 @@ describe('service health', () => {
     start();
     expect(h.read('getServiceHealth').data.dataset).toEqual({
       datasetId: 'quotapilot-synthetic-phase1', schemaVersion: 2, synthetic: true, seed: 20261205, source: 'RUNTIME_STORE', storeKind: 'TEST_STORE', revision: 0,
-      projectCount: 8, snapshotCount: 52, quotaObservationCount: 66, vendorCount: 4, vendorObservationCount: 26, importCount: 0, auditEventCount: 0,
+      projectCount: 8, snapshotCount: 52, quotaObservationCount: 112, vendorCount: 4, vendorObservationCount: 26, importCount: 0, auditEventCount: 0,
     });
     for (const method of WRITE_METHODS) h.write(method, ...VALID_ARGS[method]);
     const health = h.read('getServiceHealth');
@@ -1317,6 +1321,10 @@ describe('reads and previews', () => {
     ['getProjectPerformance', 'QP-2604'], ['getProjectVendors', 'QP-2604'], ['getAuditTrail', 'ALL'], ['getRegistrationOptions'],
     ['listImportTemplates'], ['getImportTemplate', 'vendor-observations'],
     ['previewProjectRegistration', JSON.stringify(registration())], ['previewSnapshot', JSON.stringify(SNAPSHOT)], ['previewCsvImport', 'project-snapshots', CSV_TEXT],
+    // Phase 2 analytics and recovery simulation: read-only like every other FieldworkService method.
+    ['getPortfolioIntelligence', '{"risk":"CRITICAL","sort":"deadlineAt"}'], ['getSurveyPerformance', 'QP-2603'], ['getQuotaIntelligence', 'QP-2604'],
+    ['getVendorIntelligence', 'QP-2605'], ['getQualityIntelligence', 'QP-2605'], ['getDeliveryForecast', 'QP-2602'], ['getRecoveryOptions', 'QP-2602'],
+    ['simulateRecoveryScenario', JSON.stringify({ projectId: 'QP-2602', availableBudget: 400, budgetCurrency: 'EUR', actions: [{ type: 'USE_COMMITMENT', commitmentId: 'CM-2602-01', completes: 150 }, { type: 'EXTEND_DEADLINE', hours: 72 }] })],
   ];
 
   it('cover every method of FieldworkService', () => {

@@ -690,3 +690,30 @@ that Phase 2 is built to them.
 - The local audit trail and its documented limitation are accepted: it is not externally anchored and
   cannot detect an administrator rewriting the whole local store.
 - The security and authorisation architecture and the test-data isolation are retained as built.
+
+## Phase 2 analytical and recovery rules
+
+Phase 2 builds on the policies above and does not change the risk classification. Its provisional
+settings are `ANALYTICS` in `src/rules.js` (version `phase2-provisional-1`). The full definitions,
+formulas and constraints are in [PHASE2_ANALYTICS.md](PHASE2_ANALYTICS.md). In short:
+
+- Incidence windows and intervals use differences of cumulative counts under one policy, never
+  averaged rates; a change of calculable definition is flagged and not drawn as a trend.
+- Calendar days use the project's local zone (rules in `src/tzrules.js`, verified against ICU);
+  a day without an observation has no figure; a multi-day change is an interval, not daily delivery.
+- Checkpoints name the first observation at or above 30/50/70%; no crossing time is invented.
+- Hard quota cells are delivery constraints, soft ones are not; covering the total target with a hard
+  cell unmet is "not delivered as specified"; joint feasibility of overlapping marginal groups is
+  never inferred.
+- Vendors are compared inside one project with each rate's own denominator; no composite score, no
+  currency conversion; missing data is not poor performance.
+- Approved on 3 December 2026 (see "Approved business decisions" in PHASE2_ANALYTICS.md): the recovery
+  budget is the available budget supplied in the scenario (the project `budget` is the overall budget,
+  and an unknown budget stays unknown); confirmation and incrementality of vendor capacity are separate
+  and only explicitly incremental capacity enters the confirmed projection; overall project risk and
+  issue severity stay separate, aggregate and mandatory quota risk are shown apart, and nothing is
+  called fully feasible while a quota, capacity or budget constraint is unresolved.
+- Recovery simulation is read-only. Confirmed, conditional and uncounted capacity are kept apart;
+  project-level capacity never reaches a cell; cost needs a declared CPI basis (a gross-complete CPI is
+  converted only through the vendor's observed rejection rate); unknown cost or budget is never zero;
+  extensions and relaxations are hypothetical and list the client approval they need.

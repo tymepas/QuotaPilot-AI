@@ -112,13 +112,13 @@ describe('import templates', () => {
       'qualified_over_quotas', 'dropouts', 'technical_failures', 'median_loi_minutes', 'reported_incidence_pct',
     ]);
     expect(headerOf('quota-observations')).toEqual(['project_id', 'quota_cell_id', 'observed_at', 'valid_completes']);
-    expect(headerOf('vendor-allocations')).toEqual(['vendor_id', 'vendor_name', 'project_id', 'allocated_completes', 'cpi', 'currency', 'status']);
+    expect(headerOf('vendor-allocations')).toEqual(['vendor_id', 'vendor_name', 'project_id', 'allocated_completes', 'cpi', 'currency', 'cpi_basis', 'status']);
     expect(headerOf('vendor-observations')).toEqual([
       'project_id', 'vendor_id', 'quota_cell_id', 'observed_at', 'starts', 'gross_completes', 'rejected_completes', 'pending_review_completes',
       'screening_terminates', 'over_quotas', 'qualified_over_quotas', 'dropouts', 'reported_incidence_pct', 'median_loi_minutes', 'cpi', 'currency',
     ]);
     expect(headerOf('vendor-commitments')).toEqual([
-      'commitment_id', 'vendor_id', 'project_id', 'quota_cell_id', 'additional_valid_completes', 'deliver_by', 'cpi', 'currency', 'status', 'source_note', 'updated_at',
+      'commitment_id', 'vendor_id', 'project_id', 'quota_cell_id', 'additional_valid_completes', 'deliver_by', 'cpi', 'currency', 'cpi_basis', 'capacity_basis', 'status', 'source_note', 'updated_at',
     ]);
   });
   it('mark only the identifying and essential columns as required', () => {

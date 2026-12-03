@@ -15,8 +15,9 @@
 import { FieldworkOperations, FieldworkService, GraftConfig } from "@graft/npm-quotapilot-fieldwork";
 import { z } from "zod";
 import {
-  auditTrailSchema, healthSchema, importTemplateSchema, importTemplatesSchema, metaSchema, portfolioSchema, previewSchema,
-  projectDetailsSchema, projectListSchema, registrationOptionsSchema, snapshotListSchema, vendorsSchema,
+  auditTrailSchema, deliveryForecastSchema, healthSchema, importTemplateSchema, importTemplatesSchema, metaSchema, portfolioIntelligenceSchema,
+  portfolioSchema, portfolioVendorsSchema, previewSchema, projectDetailsSchema, projectListSchema, qualityIntelligenceSchema, quotaIntelligenceSchema,
+  recoveryOptionsSchema, registrationOptionsSchema, simulationSchema, snapshotListSchema, surveyPerformanceSchema, vendorIntelligenceSchema, vendorsSchema,
 } from "../schemas";
 import { GRAFT_TIMEOUT_MS, graftHost } from "./config";
 import { BackendError, ContractError, GatewayUnavailableError } from "./errors";
@@ -141,3 +142,34 @@ export const previewSnapshot = (payloadJson: string) =>
 
 export const previewCsvImport = (kind: string, csvText: string) =>
   call("previewCsvImport", previewSchema, () => service().previewCsvImport(kind, csvText));
+
+// Phase 2 analytics and recovery simulation. All read-only: they change no data. Filters and
+// scenarios are passed as JSON text exactly as the backend method documents them.
+
+export const getPortfolioIntelligence = (filtersJson: string) =>
+  call("getPortfolioIntelligence", portfolioIntelligenceSchema, () => service().getPortfolioIntelligence(filtersJson));
+
+export const getSurveyPerformance = (projectId: string) =>
+  call("getSurveyPerformance", surveyPerformanceSchema, () => service().getSurveyPerformance(projectId));
+
+export const getQuotaIntelligence = (projectId: string) =>
+  call("getQuotaIntelligence", quotaIntelligenceSchema, () => service().getQuotaIntelligence(projectId));
+
+export const getVendorIntelligence = (projectId: string) =>
+  call("getVendorIntelligence", vendorIntelligenceSchema, () => service().getVendorIntelligence(projectId));
+
+/** The portfolio vendor overview: the same backend method, called with ALL. */
+export const getPortfolioVendors = () =>
+  call("getVendorIntelligence", portfolioVendorsSchema, () => service().getVendorIntelligence("ALL"));
+
+export const getQualityIntelligence = (projectId: string) =>
+  call("getQualityIntelligence", qualityIntelligenceSchema, () => service().getQualityIntelligence(projectId));
+
+export const getDeliveryForecast = (projectId: string) =>
+  call("getDeliveryForecast", deliveryForecastSchema, () => service().getDeliveryForecast(projectId));
+
+export const getRecoveryOptions = (projectId: string) =>
+  call("getRecoveryOptions", recoveryOptionsSchema, () => service().getRecoveryOptions(projectId));
+
+export const simulateRecoveryScenario = (scenarioJson: string) =>
+  call("simulateRecoveryScenario", simulationSchema, () => service().simulateRecoveryScenario(scenarioJson));

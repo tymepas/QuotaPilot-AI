@@ -197,7 +197,47 @@ function resolveRules(project, base = RULES) {
   return resolved;
 }
 
+/**
+ * Phase 2 analytical policies: provisional, configurable product defaults for the analytical
+ * views, the attention queue and the recovery simulator. They do not change the Phase 1 risk
+ * classification above. They are not industry standards. See docs/BUSINESS_RULES.md.
+ */
+const ANALYTICS = Object.freeze({
+  version: 'phase2-provisional-1',
+  /** Progress checkpoints, as a percentage of the target sample. */
+  checkpointsPct: Object.freeze([30, 50, 70]),
+  /** A fieldwork deadline within this many days counts as "upcoming". */
+  deadlineHorizonDays: 3,
+  /** Change in calculated incidence between the earlier and the recent window that is reported as a shift, in percentage points. */
+  incidenceShiftPoints: 5,
+  /** Change in an outcome's share of starts between the earlier and the recent window that is reported, in percentage points. */
+  outcomeShareShiftPoints: 3,
+  /** A vendor's rejection rate this many percentage points above the pooled rate of the project's other reporting vendors is reported. */
+  vendorRejectionGapPoints: 5,
+  /** A commitment not updated for this many hours is reported as possibly out of date. */
+  commitmentStaleAfterHours: 72,
+  /** Severity given in the attention queue to missing or stale data (the project risk level itself is INSUFFICIENT_DATA). */
+  missingDataAttentionSeverity: 'AT_RISK',
+  /** Longest hypothetical deadline extension the simulator evaluates, in hours (14 days). */
+  maxExtensionHours: 336,
+  /** Most actions in one simulated scenario. */
+  maxScenarioActions: 20,
+});
+
+/** Unit of every analytical setting. */
+const ANALYTICS_UNITS = Object.freeze({
+  checkpointsPct: 'percentage of target sample',
+  deadlineHorizonDays: 'days',
+  incidenceShiftPoints: 'percentage points',
+  outcomeShareShiftPoints: 'percentage points of starts',
+  vendorRejectionGapPoints: 'percentage points of gross completes',
+  commitmentStaleAfterHours: 'hours',
+  missingDataAttentionSeverity: 'attention severity',
+  maxExtensionHours: 'hours',
+  maxScenarioActions: 'actions',
+});
+
 module.exports = {
-  RULES, THRESHOLD_UNITS, INCIDENCE_POLICIES, RISK_LEVELS, RISK_LABELS, STAGES, OVERRIDE_BOUNDS,
+  RULES, THRESHOLD_UNITS, INCIDENCE_POLICIES, RISK_LEVELS, RISK_LABELS, STAGES, OVERRIDE_BOUNDS, ANALYTICS, ANALYTICS_UNITS,
   validateRuleOverrides, resolveRules,
 };
