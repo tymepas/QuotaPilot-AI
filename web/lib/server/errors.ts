@@ -28,10 +28,31 @@ export class ContractError extends Error {
   }
 }
 
-/** The request was not allowed by the web server: no operator session, or a failed request check. */
+export type AccessCode =
+  | "SIGN_IN_REQUIRED" | "REQUEST_REJECTED" | "NOT_CONFIGURED"
+  // A confirmation that is not bound to a preview this server issued (see ./previews.ts).
+  | "PREVIEW_REQUIRED" | "PREVIEW_INVALID" | "PREVIEW_EXPIRED" | "PREVIEW_OTHER_SESSION" | "PREVIEW_MISMATCH" | "PREVIEW_STALE" | "PREVIEW_USED";
+
+const ACCESS_TITLES: Record<AccessCode, string> = {
+  SIGN_IN_REQUIRED: "Sign in to continue",
+  NOT_CONFIGURED: "Operator access is not set up",
+  REQUEST_REJECTED: "The request was refused",
+  PREVIEW_REQUIRED: "Preview the change before saving",
+  PREVIEW_INVALID: "Nothing was saved: preview again",
+  PREVIEW_EXPIRED: "The preview expired: preview again",
+  PREVIEW_OTHER_SESSION: "Nothing was saved: preview again",
+  PREVIEW_MISMATCH: "Nothing was saved: this is not what was previewed",
+  PREVIEW_STALE: "The data changed: preview again",
+  PREVIEW_USED: "This preview was already confirmed",
+};
+
+/**
+ * The request was not allowed by the web server: no operator session, a failed request
+ * check, or a confirmation that is not bound to a valid preview.
+ */
 export class AccessError extends Error {
   readonly kind = "ACCESS_DENIED";
-  constructor(readonly code: "SIGN_IN_REQUIRED" | "REQUEST_REJECTED" | "NOT_CONFIGURED", message: string) {
+  constructor(readonly code: AccessCode, message: string) {
     super(message);
     this.name = "AccessError";
   }
@@ -82,7 +103,7 @@ export function toErrorView(err: unknown): ErrorView {
     return {
       kind: "ACCESS_DENIED",
       code: err.code,
-      title: err.code === "SIGN_IN_REQUIRED" ? "Sign in to continue" : err.code === "NOT_CONFIGURED" ? "Operator access is not set up" : "The request was refused",
+      title: ACCESS_TITLES[err.code] ?? "The request was refused",
       message: err.message,
     };
   }

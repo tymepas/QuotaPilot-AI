@@ -15,8 +15,13 @@ export interface FlowError {
 
 export type FlowState =
   | { status: "idle" }
-  /** The backend's preview of exactly `args`. Confirming sends the same `args` again, unchanged. */
-  | { status: "preview"; preview: Preview; args: string[] }
+  /**
+   * The backend's preview of exactly `args`. Confirming sends the same `args` again together with
+   * `token`, which the server issued for this preview and checks before it saves anything: other
+   * arguments, another session or changed data are refused. `token` is null when the preview found
+   * problems, because such a preview cannot be confirmed.
+   */
+  | { status: "preview"; preview: Preview; args: string[]; token: string | null }
   | { status: "saved"; saved: Saved }
   | { status: "error"; error: FlowError };
 

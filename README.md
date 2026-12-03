@@ -38,7 +38,9 @@ client (a "Graft") and as native MCP tools. No REST layer was written.
 - **Changes** (operator sign-in required). Preview, then confirm: register a project for monitoring
   (`/projects/new`), record a snapshot or an explicit correction (`/projects/QP-2601/snapshots/new`),
   import CSV files from five templates (`/import`). A preview is validated and recalculated by the
-  backend and saves nothing. Single-step forms on the project page: record a soft launch decision and
+  backend and saves nothing. Confirming saves exactly what was previewed: the server refuses a
+  confirmation whose data differs from the preview, comes from another session, is older than ten
+  minutes, was already used, or follows a change to the data. Single-step forms on the project page: record a soft launch decision and
   a fieldwork stage change. **Saving is available only on a Gateway whose network isolation is
   verified** (see "Saving changes" below).
 - **Change history**: every saved change is one audit event with the operator, time, operation and a

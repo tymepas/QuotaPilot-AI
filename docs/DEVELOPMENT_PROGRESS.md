@@ -1,7 +1,8 @@
 # Development progress
 
 Last updated: 3 December 2026 (Phase 1 accepted by the product owner, committed and pushed on its
-feature branch; not merged).
+feature branch, pull request open; a review finding on the preview-to-confirm step fixed and verified;
+not merged).
 
 States used here, each a separate fact:
 
@@ -20,14 +21,15 @@ Only claims with evidence are made. Where something was not done or not run, it 
 | Phase | Status |
 |---|---|
 | 0: read-only vertical slice | Implemented, Tested, Committed (`910a401` on `main`), Pushed to the private repository's `main`. Not deployed |
-| 1: fieldwork intelligence and guarded write path | Implemented and Tested, including saving changes and persistence through a real Gateway. **Accepted by the product owner on 3 December 2026.** Committed on `feature/phase-1-fieldwork-intelligence` as `feat: implement secure fieldwork ingestion and deterministic intelligence` (run `git log` for the hash) and Pushed to that branch of the private repository. Not merged into `main`, not deployed |
+| 1: fieldwork intelligence and guarded write path | Implemented and Tested, including saving changes and persistence through a real Gateway. **Accepted by the product owner on 3 December 2026.** Committed on `feature/phase-1-fieldwork-intelligence` as `feat: implement secure fieldwork ingestion and deterministic intelligence`, followed by `fix: bind fieldwork confirmations to authorised previews` (run `git log` for the hashes), and Pushed to that branch of the private repository. Pull request 1 into `main` is open. Not merged into `main`, not deployed |
 | 2 to 4 | Planned, nothing implemented |
 
 **Overall Phase 1 status: COMPLETE and accepted, with two stated limits.** `npm run verify` ends
-`VERIFY PASSED` (exit code 0) with every phase run: 970 unit tests, 81 integration tests against the
-real Gateway and 62 Playwright tests, 1,113 in total, none skipped and no retries. The commit contains
-exactly the implementation that run verified: no code or test file changed after it began; only
-documentation was edited afterwards. The limits are not test failures:
+`VERIFY PASSED` (exit code 0) with every phase run: 1,006 unit tests, 81 integration tests against the
+real Gateway and 68 Playwright tests, 1,155 in total, none skipped and no retries. (At acceptance,
+before the preview binding fix and its tests, the same run counted 970, 81 and 62: 1,113.) The
+commits contain exactly the implementation that run verified: no code or test file changed after it
+began; only documentation was edited afterwards. The limits are not test failures:
 
 1. Network isolation of the Gateway is verified as **firewall configuration** only. No probe from a
    second device has been performed.
@@ -106,13 +108,13 @@ and the generated client's own comments in agreement. No method signature change
 |---|---|
 | Lint (ESLint 9, `eslint-config-next`) | Passed, 0 errors, 0 warnings |
 | Type-check (TypeScript 6.0, web + tests) | Passed |
-| Unit tests (Vitest) | **970 passed** in 17 files |
+| Unit tests (Vitest) | **1,006 passed** in 18 files |
 | Production build (`next build`, Next.js 16.5) | Passed |
 | Integration tests against the real test Gateway, read-only phase | **45 passed** in 2 files |
 | Integration tests, writes phase (changes enabled) | **31 passed** in 2 files |
 | Integration tests, persistence phase (after a real Gateway restart, no reset) | **5 passed** in 1 file |
 | End-to-end tests (Playwright, Microsoft Edge), read-only phase | **53 passed**: desktop 44, mobile 5, Gateway-down 4 |
-| End-to-end tests, writes phase | **7 passed** |
+| End-to-end tests, writes phase | **13 passed**: 7 saving changes, 6 on the preview binding |
 | End-to-end tests, persistence phase (new Gateway and web server processes) | **2 passed** |
 | Secret scan | Passed: no secret values, secret-shaped text or prohibited paths; `.env` ignored and untracked |
 | Demo workspace untouched by the tests | Yes: fingerprint identical before and after both runs |
@@ -140,6 +142,28 @@ What the write and persistence phases verified against the real Gateway:
 | Persistence after a Gateway restart: same store, same figures on Graft and MCP, same trail, changes still work | `persistence.test.ts`, `persistence.spec.ts` |
 | Browser sign-in, session and CSRF protections, on read-only and on write-enabled instances | `access.spec.ts`, `changes.spec.ts` |
 | Test-store isolation | `readonly-surface.test.ts`, runner fingerprint check |
+| A confirmation saves exactly what was previewed: changed, missing, invented, cross-session, replayed and stale confirmations save nothing | `changes.spec.ts` ("A confirmation is bound to its preview"); expiry in `tests/unit/web-preview-binding.test.ts` |
+
+### Review finding fixed after acceptance: confirmations were not bound to their previews
+
+An independent source review of the Phase 1 commit found that the confirm step trusted the browser
+for what to save. `previewFlow` returned the previewed arguments to the page, and `confirmFlow`
+took the arguments back from hidden form fields and signed a grant for whatever arrived. The backend
+validated the data either way and every other check held (session, CSRF, grant, replay protection),
+so this was not a way around authorisation. But "confirm saves exactly what was previewed" was
+enforced by the page only: a signed-in operator's browser could confirm data that had never been
+previewed.
+
+| | |
+|---|---|
+| Fix | `web/lib/server/previews.ts`. A valid preview now returns a token made by the server (HMAC with the session secret) over the operation, the SHA-256 of the exact arguments, a tag of the operator session, the operator, the store's revision, mode and kind, and a ten-minute life. The confirm action verifies it before it signs anything |
+| Refused, with nothing signed or sent to the backend | No token (`PREVIEW_REQUIRED`); a token this server did not issue, or an edited one (`PREVIEW_INVALID`); an expired one (`PREVIEW_EXPIRED`); one from another session or operator (`PREVIEW_OTHER_SESSION`); another operation or any difference in the arguments (`PREVIEW_MISMATCH`); a token already used (`PREVIEW_USED`); a store that changed since the preview (`PREVIEW_STALE`) |
+| Store changes between preview and confirm | The token is bound to the store's revision. Any saved change in between requires a fresh preview. Checking the revision and saving run as one step in a queue, so no other change from this server can land in between |
+| Replay | A token confirms once (a register in the web server process). After that, and after a server restart, the moved revision refuses it. Business idempotence and the backend's grant replay protection are unchanged |
+| Scope | Registration, snapshots, corrections and CSV imports. The single-step soft launch review and stage change are unchanged, except that they take their turn in the same queue |
+| Keys | The token uses the session secret; the grant uses the Ed25519 signing key, and only after the token is verified. Both stay on the server. No backend method, signature or contract changed |
+| Tests | 36 unit tests with an explicit clock (`tests/unit/web-preview-binding.test.ts`) and 6 browser tests on the write-enabled test instance that change the hidden confirmation fields and prove nothing is saved (`tests/e2e/changes.spec.ts`). On the first run the replay was refused as "data changed" rather than "already used"; the checks were reordered so a replay is named as one |
+| Limits | The register and the queue are in one web server process. The store binding is the revision, so an unrelated saved change also requires a fresh preview, and a store restored to an earlier revision makes an outstanding token for that revision look fresh until it expires. Expiry is tested with an explicit clock, not by waiting in a browser. See "Limits of this design" in [ARCHITECTURE.md](ARCHITECTURE.md) |
 
 ### Findings closed on 3 December 2026
 
@@ -204,6 +228,8 @@ What the write and persistence phases verified against the real Gateway:
 - Playwright traces kept after a failed test contain the access code that the test typed. That code
   belongs to the run's temporary security folder, which is deleted when the run ends.
 - A soft launch review and a stage change are single-step forms with no preview method.
+- The preview binding's used-token register and change queue live in the one web server process, and
+  its store binding is the revision (see the review finding above).
 - A CSV import cannot correct stored observations; only an explicit manual correction can.
 - No AI model call was made. `OPENAI_API_KEY` is not read by any code. `AI_MODE=mock`.
 - No firewall or other system security setting was changed by the project. Phase 1 was committed and
@@ -287,7 +313,7 @@ paid model call is made without the product owner's approval.
 
 ## Open items for the product owner
 
-1. Review and merge the Phase 1 branch when ready. It has not been merged into `main`.
+1. Review and merge pull request 1 (the Phase 1 branch into `main`) when ready. It has not been merged.
 2. Try a first change on the demo instance (register a project, record a snapshot): changes are
    enabled there and nothing has been saved yet. `npm run demo:reset -- --confirm` restores the seed.
 3. If you want isolation proven rather than configured, run the probe that `npm run network:check`

@@ -4,8 +4,9 @@
 //
 //   1. "Preview" sends the form to the backend, which validates it and calculates what the
 //      change WOULD do on a throw-away copy. Nothing is saved.
-//   2. "Confirm and save" sends exactly the previewed data again. The server authorises it
-//      for the signed-in operator and the backend saves it atomically.
+//   2. "Confirm and save" sends exactly the previewed data again, with the token the server
+//      issued for that preview. The server refuses anything that is not what was previewed,
+//      authorises the rest for the signed-in operator, and the backend saves it atomically.
 //
 // Every figure shown here was calculated by the backend.
 
@@ -232,8 +233,10 @@ function Busy({ label }: { label: string }) {
 }
 
 /** The confirm step for one preview. Remounted for each new preview, so its state starts clean. */
-function ConfirmStep({ args, action, csrfToken, changesEnabled, changesNote, confirmLabel, onSaved }: {
+function ConfirmStep({ args, previewToken, action, csrfToken, changesEnabled, changesNote, confirmLabel, onSaved }: {
   args: string[];
+  /** Issued by the server for this preview. The server checks it; the browser only carries it. */
+  previewToken: string;
   action: Action;
   csrfToken: string;
   changesEnabled: boolean;
@@ -265,6 +268,7 @@ function ConfirmStep({ args, action, csrfToken, changesEnabled, changesNote, con
       ) : null}
       <form onSubmit={submit} className="flex flex-wrap items-center gap-3">
         <input type="hidden" name="csrf" value={csrfToken} />
+        <input type="hidden" name="previewToken" value={previewToken} />
         {args.map((arg, index) => <input key={index} type="hidden" name={`arg${index}`} value={arg} />)}
         <button type="submit" data-testid="confirm-button" disabled={!changesEnabled || pending} aria-busy={pending} className={primaryButton}>
           {pending ? <Busy label="Saving…" /> : confirmLabel}
@@ -340,10 +344,11 @@ export function ChangeFlow({
                 <TriangleAlert aria-hidden className="mt-0.5 size-4 shrink-0" />
                 <span>The form changed after this preview. Preview again before saving.</span>
               </p>
-            ) : state.preview.valid ? (
+            ) : state.preview.valid && state.token ? (
               <ConfirmStep
                 key={generation}
                 args={state.args}
+                previewToken={state.token}
                 action={confirmAction}
                 csrfToken={csrfToken}
                 changesEnabled={changesEnabled}

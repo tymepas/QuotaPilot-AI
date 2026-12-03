@@ -128,6 +128,7 @@ session and the grant signing key, so it is not offered to the network.
 | `lib/server/operations.ts` | The five change calls (`FieldworkOperations`). Each signs a grant for exactly the arguments it is about to send, then makes the generated Graft call with a 20 s timeout |
 | `lib/server/grants.ts` | Signs grants with the Ed25519 private key. Same format as `services/fieldwork/src/auth.js`. Lifetime 60 s. A grant is never logged, stored or sent to a browser |
 | `lib/server/security.ts` | Reads the local security material (operator record, session secret, signing key) from the security folder. Checks an access code against its salted scrypt hash in constant time |
+| `lib/server/previews.ts` | Preview binding. Issues the short-lived, HMAC-signed token for a valid preview and verifies it before a confirmation is signed: same operator session, same operation, same arguments, unchanged store, not used before. Also the queue that runs changes one at a time |
 | `lib/server/session.ts` | Sign-in with rate limiting, the HMAC-signed session cookie, the CSRF token, the same-origin check, and `authoriseRequest()`, the gate every state-changing Server Action passes first |
 | `lib/server/guard.ts` | `requireOperator()` redirects a page to `/sign-in` when there is no session. `changeAvailability()` asks the backend instance whether it accepts changes |
 | `lib/server/config.ts` | Gateway addresses, the security folder, allowed host names, timeouts, session and grant lifetimes. No `NEXT_PUBLIC_` variable |
@@ -189,9 +190,23 @@ If step 3 fails, the page renders the "Fieldwork backend is not reachable" panel
    token. The action builds one JSON payload (an empty box stays empty, never zero) and calls
    `FieldworkService.previewSnapshot` through the generated Graft client. The backend validates the
    payload and recalculates on a throw-away copy. Nothing is saved. The action returns the preview
-   together with the exact argument list it sent.
-4. **Confirm.** The confirm form re-submits exactly those arguments. `confirmSnapshotAction` runs
-   `authoriseRequest()` again and takes the operator ID from the session, never from the form.
+   together with the exact argument list it sent and, when the backend found the preview valid, a
+   **preview token** issued by `lib/server/previews.ts`. The token is an HMAC made with the server's
+   session secret over the operation, the SHA-256 of the argument list, a tag of the operator session,
+   the operator, the store's revision, runtime mode and store kind at that moment, the issue and
+   expiry times (10 minutes apart) and a random identifier. It holds no payload, no session identifier
+   and no secret, and it authorises nothing by itself.
+4. **Confirm.** The confirm form sends the arguments and the token back. They come from the browser,
+   so they are not trusted: `confirmSnapshotAction` runs `authoriseRequest()` again, takes the operator
+   ID from the session, never from the form, and then `verifyPreviewToken()` requires that this
+   session previewed exactly these arguments for this operation. A missing token
+   (`PREVIEW_REQUIRED`), one this server did not issue or that was edited (`PREVIEW_INVALID`), an
+   expired one (`PREVIEW_EXPIRED`), one from another session (`PREVIEW_OTHER_SESSION`) and any
+   difference in operation or arguments (`PREVIEW_MISMATCH`) are refused, and nothing is signed or
+   sent to the backend. The remaining steps run in a queue, one change at a time: a token that was
+   already used is refused (`PREVIEW_USED`); the store's current revision, mode and kind are read
+   and must be the ones the preview was calculated against, otherwise a fresh preview is required
+   (`PREVIEW_STALE`); then the token is marked used.
 5. `lib/server/operations.ts` calls `signGrant("recordSnapshot", [payload], operatorId)`: an Ed25519
    signature over the operation name, the SHA-256 of the argument list, the operator, the audience,
    issue and expiry times (60 s apart) and a random identifier.
@@ -212,9 +227,11 @@ If step 3 fails, the page renders the "Fieldwork backend is not reachable" panel
     project, the audit event ID, who recorded it and the new revision. The action revalidates the
     layout and the page shows the saved panel.
 
-Registration and CSV import follow the same two-step flow with their own preview methods. The soft
-launch decision and the stage change have no preview method: each is one small record sent directly
-(`DirectForm`), through the same `authoriseRequest()` and grant path, steps 4 to 10.
+Registration, corrections and CSV import follow the same two-step flow with their own preview
+methods and the same binding: for an import the token covers the template and the exact file text.
+The soft launch decision and the stage change have no preview method: each is one small record sent
+directly (`DirectForm`), through `authoriseRequest()` and the grant path, steps 5 to 10. They need
+no preview token, but they take their turn in the same queue of changes.
 
 A caller that reaches the Gateway directly (another Graft client, an MCP client, an AI agent) can run
 steps 6 to 7 but cannot produce step 5, so it is refused.
@@ -230,6 +247,7 @@ steps 6 to 7 but cannot produce step 5, so it is refused.
 | Authorisation (Phase 1) | Signed, single-use grants verified inside the backend | The Gateway has no authentication and no per-caller identity that this project could rely on (`--useContext` is marked deprecated in 1.5.1). A grant bound to one operation and the hash of its arguments means a caller without the signing key can change nothing, whichever route it uses. The backend holds only the public key | One operator, one access code, no roles. Replay protection depends on the used-grant list saved with the store. The grant does not hide data: every read is open to anyone who can reach the Gateway |
 | When changes are enabled (Phase 1) | Only when network isolation of `gg.exe` is verified, a verification key exists and `--read-only` was not given | Grants protect changes; they do not protect reads or the contract. The Gateway is therefore not allowed to accept changes while other machines can reach it | On a machine without the firewall rule every instance is read-only. On the development machine the rule exists since 3 December 2026; the demo instance is still read-only there, because operator access has not been set up and so no verification key exists |
 | Previews (Phase 1) | Separate read-only methods on `FieldworkService` | A preview needs no grant, so validation and the recalculated impact can be shown before anything is authorised, and on a read-only instance. The preview and the commit run the same ingestion function, so they agree | Three more public methods. The soft launch decision and the stage change have no preview |
+| Binding confirm to preview (Phase 1) | A signed, short-lived preview token checked by the web server before it signs a grant | The confirm request's arguments come back from the browser. Without the binding the server would sign whatever was submitted, so "saves exactly what was previewed" was a property of the page, not of the server. A token needs no server-side record and no change to the backend contract | The store binding is the revision, so any saved change between preview and confirm requires a fresh preview, even an unrelated one. The used-token register and the queue live in the web server process (see "Limits of this design") |
 | Storage (Phase 1) | One schema-versioned JSON file per store, replaced atomically | A change, its audit event and the consumed grant are saved in one file replacement, so they cannot disagree after a crash. No database server to install or secure for synthetic data at this size. The previous revision is kept as `.bak` | Whole-file rewrite on every change; one writer at a time: concurrent writers are serialised by a lock file, and one that waits longer than 8 seconds is refused with `STORE_BUSY`. Not suitable for large volumes or heavy concurrent writing. Schema versions are never upgraded silently: an older file is refused with `DATA_SCHEMA_UNSUPPORTED` |
 | Audit trail (Phase 1) | Hash-chained events inside the store; revision equals the number of events; every event is typed `CHANGE` or `REPLAY` | Edits, deletions and reordering made outside the application, and a revision that does not match the event count, are detected when the store is loaded | A local integrity check only. It is not externally anchored: someone with administrator or file access can rewrite the entire local store, trail and revision together, and nothing here would detect it. No external audit service is used in Phase 1 |
 | Input strictness (Phase 1) | A field that is not part of a payload is refused (`UNKNOWN_FIELD`) with the accepted field it most likely stands for | A misspelt optional field would otherwise be dropped and its value silently become "not reported". A payload that claims `actor`, `role`, `approved` or `recordedBy` is refused field by field instead of being ignored | A caller that sends extra fields must remove them. Decided by the product owner on 3 December 2026 |
@@ -263,6 +281,9 @@ grant and a file system path are never part of an error.
 | No operator session, or the session ended | Web server only: `AccessError` `SIGN_IN_REQUIRED` | Redirect to `/sign-in` for a page; "Sign in to continue" for a form |
 | Cross-origin request, unknown host name, missing or wrong CSRF token | Web server only: `AccessError` `REQUEST_REJECTED`. Nothing reaches the backend | "The request was refused" |
 | Operator access not set up | Web server only: `AccessError` `NOT_CONFIGURED` | "Operator access is not set up" |
+| A confirmation without a preview, with a token this server did not issue, or with an expired one | Web server only: `AccessError` `PREVIEW_REQUIRED` / `PREVIEW_INVALID` / `PREVIEW_EXPIRED`. Nothing is signed or sent to the backend | "Preview the change before saving" and similar; the operator previews again |
+| A confirmation whose operation or arguments differ from the preview, or whose preview belongs to another session | Web server only: `AccessError` `PREVIEW_MISMATCH` / `PREVIEW_OTHER_SESSION`. Nothing is signed or sent | "Nothing was saved: this is not what was previewed" |
+| A preview that was already confirmed, or whose data changed since | Web server only: `AccessError` `PREVIEW_USED` / `PREVIEW_STALE`. Nothing is signed or sent | "This preview was already confirmed" / "The data changed: preview again" |
 | Gateway not running | Client connection refused (fails in milliseconds) | "Fieldwork backend is not reachable" panel; indicator "Gateway unreachable"; `/api/health` 503 |
 | Response does not match the schema | Zod failure → `ContractError` | Error panel "unexpected response" |
 | Unexpected backend exception | `INTERNAL_ERROR` with a generic message | Error panel |
@@ -340,11 +361,28 @@ and a `noindex` tag rather than a 404 status. This is Next.js behaviour and acce
 - Every Server Action that changes state checks same-origin (allowed host names: `localhost`,
   `127.0.0.1`, `[::1]`, plus `QUOTAPILOT_ALLOWED_HOSTS`), the session, and a CSRF token bound to the
   session.
+- **A confirmation saves exactly what was previewed.** The arguments of a confirm request are
+  browser-controlled, so the server signs a grant for them only when they carry the preview token it
+  issued for a valid preview of exactly those arguments, in this operator session, for this
+  operation, against the store as it still is, within 10 minutes, and not used before
+  (`lib/server/previews.ts`). This applies to registration, snapshots, corrections and CSV imports.
+  Changing a hidden field of the confirm form therefore saves nothing. The token is made with the
+  session secret, which never leaves the server; the grant signing key is a different key and is
+  used only after the token has been verified. The backend's own validation, the grant checks and
+  the business idempotence are unchanged and still apply to what is finally sent.
 - Read pages need no sign-in.
 
 **Limits of this design**
 
 - One operator and one access code: no user accounts, roles or per-project permissions.
+- The preview binding's used-token register and its one-at-a-time queue are in the memory of the one
+  web server process, which is the only holder of the grant signing key. After a restart of the web
+  server a used token is no longer remembered; it is then refused because the change it saved moved
+  the store's revision. With more than one web server process, a change made through another
+  process could land between the freshness check and the save; the backend would still validate it
+  and the grant protections would still hold. The binding is to the store's revision, mode and kind:
+  restoring a store to an earlier state (a demo reset returns the revision to 0) makes an
+  outstanding token for that revision look fresh again until it expires.
 - No TLS: the dashboard serves plain HTTP on `127.0.0.1`, and Graft and MCP traffic to the Gateway
   is unencrypted. Acceptable only while every caller is on this machine.
 - The firewall check verifies the effective configuration on this machine. A connection test from a

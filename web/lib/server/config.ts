@@ -45,3 +45,5 @@ export const SESSION_COOKIE = "qp_session";
 export const SESSION_HOURS = 8;
 /** Lifetime of one operation grant. The backend refuses anything longer than 120 seconds. */
 export const GRANT_LIFETIME_SECONDS = 60;
+/** How long a preview may be confirmed after it was made. After that it must be previewed again. */
+export const PREVIEW_LIFETIME_SECONDS = 600;

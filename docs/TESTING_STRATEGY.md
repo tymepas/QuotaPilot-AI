@@ -42,7 +42,7 @@ in process (`web-contract.test.ts`, `web-authorisation.test.ts`).
 
 ## Unit tests
 
-`npm run test:unit`: **970 tests in 17 files, all passing** (3 December 2026). No Gateway, no
+`npm run test:unit`: **1,006 tests in 18 files, all passing** (3 December 2026). No Gateway, no
 network. Every test that needs a store creates its own throw-away store in the OS temp folder
 (`services/fieldwork/tests/helpers/harness.js`) and removes it afterwards. None points at
 `services/fieldwork/data`.
@@ -65,6 +65,7 @@ network. Every test that needs a store creates its own throw-away store in the O
 | `web/tests/unit/format.test.ts` | Display formatting, including "—" for unknown |
 | `tests/unit/web-contract.test.ts` | The web app's Zod schemas (`web/lib/schemas.ts`) accept every read, preview, saved result and validation detail the backend returns, before and after a full set of changes that includes a no-op, a correction and a repeated import |
 | `tests/unit/web-authorisation.test.ts` | A grant signed by the web app's signer (`web/lib/server/grants.ts`) is accepted by the backend's verifier (`src/auth.js`) for exactly that operation and data, and saves a change attributed to the operator; the security material and access code checks, including an access code the operator chose: stored only as a salted hash, no clear-text file, long and varied enough, and a refusal that never repeats it |
+| `tests/unit/web-preview-binding.test.ts` | Preview binding (`web/lib/server/previews.ts`), with throw-away secrets and an explicit clock: a token is accepted only for the previewed operation, arguments, session and operator; no token, an invented or edited one, one made with another secret, one claiming a longer life, an expired one, one from another session, one for another operation and any difference in the payload or CSV file are each refused with their own code; a changed store requires a fresh preview; a preview confirms once; changes run one at a time. 36 tests. Expiry is tested here because a browser test cannot wait ten minutes |
 | `tests/unit/network-gate.test.ts` | 25 tests of `evaluateIsolation()` in `scripts/lib/network.mjs`, on firewall state supplied by the test. Isolation is verified only by an enabled, unrestricted inbound block rule for this project's `gg.exe` on every profile. Every absent or invalid configuration leaves it unverified: no rule, only allow rules, a disabled rule, another program, a copy of `gg.exe` in another folder, an outbound rule, allow in place of block, one or two profiles, one protocol, one port, restricted remote addresses, a rule the firewall could not apply, the firewall off on a profile, a missing profile, unreadable state, malformed data, a platform other than Windows, an unknown executable path. No firewall is read or changed |
 
 `web-contract` and `web-authorisation` exist because some response shapes and the signer-verifier
@@ -187,7 +188,7 @@ are kept in `test-results/<phase>/`. Reporters: terminal list and HTML
 | `desktop` (1440×900) | read-only | `dashboard`, `project-detail`, `states`, `access`, `change-previews` | 44 (6, 11, 8, 11, 8) |
 | `mobile` (Pixel 7 viewport) | read-only | `mobile` | 5 |
 | `gateway-down` | read-only | `gateway-down` | 4 |
-| `changes` | writes | `changes` | 7 |
+| `changes` | writes | `changes` | 13 |
 | `persistence` | persistence | `persistence` | 2 |
 
 | Required browser test | Where |
@@ -204,6 +205,7 @@ are kept in `test-results/<phase>/`. Reporters: terminal list and HTML
 | 10. Saving changes | `changes.spec.ts`: register, record a snapshot, correct it, import a CSV file twice (the second time is shown in the change history as "Repeat: nothing changed"), record a soft launch decision and a stage change, a changed token still stops a save |
 | 11. Persistence | `persistence.spec.ts`: what was saved is still shown after the Gateway and the web server restart |
 | 12. Web server binding | `states.spec.ts` (port 3100) and `gateway-down.spec.ts` (port 3101): a connection to `127.0.0.1` succeeds and a connection to each of the machine's own non-loopback IPv4 addresses is refused. This tests the binding of the web server, not a firewall |
+| 13. A confirmation saves exactly what was previewed | `changes.spec.ts`, "A confirmation is bound to its preview", on the write-enabled instance. The hidden fields of the confirm form are changed in the browser and each attempt is checked to save nothing (revision, counts and audit trail unchanged): another figure, another project, one added character, a correction turned into something else, another registration, another CSV file or template (`PREVIEW_MISMATCH`); no token (`PREVIEW_REQUIRED`); an invented or edited token (`PREVIEW_INVALID`); the token of an earlier session after signing out and in again (`PREVIEW_OTHER_SESSION`); a token that already confirmed a change (`PREVIEW_USED`); a preview made before another change was saved in a second tab (`PREVIEW_STALE`, then a fresh preview confirms). The untouched preview with its own token saves once |
 
 Also covered in the read-only phase: the delivery trend chart is drawn from real snapshots and the
 negative net change is shown; stale data shows no projection; unreported LOI shows "Not reported";
@@ -251,12 +253,12 @@ verifies it in the effective policy, so the write gate is open for the isolated 
 
 | Suite | Result on 3 December 2026 |
 |---|---|
-| Unit (`npm run test:unit`) | **970 tests in 17 files pass.** This includes the write path exercised in process, the network gate's decision and four writer processes on one store |
+| Unit (`npm run test:unit`) | **1,006 tests in 18 files pass.** This includes the write path exercised in process, the network gate's decision, four writer processes on one store and the preview binding rules |
 | Integration, `read-only` phase | **45 tests in 2 files pass** against the real test Gateway started with `--read-only` |
 | Integration, `writes` phase (`tests/integration/writes/*.test.ts`) | **31 tests in 2 files pass** against the real test Gateway with changes enabled |
 | Integration, `persistence` phase (`tests/integration/persistence/*.test.ts`) | **5 tests in 1 file pass**, after a real Gateway restart on the same store without a reset |
 | Playwright, `read-only` phase (`desktop`, `mobile`, `gateway-down`) | **53 pass** (desktop 44, mobile 5, Gateway-down 4) |
-| Playwright, `changes` (`tests/e2e/changes.spec.ts`) | **7 pass** |
+| Playwright, `changes` (`tests/e2e/changes.spec.ts`) | **13 pass**: 7 saving changes, 6 proving that a confirmation is bound to its preview |
 | Playwright, `persistence` (`tests/e2e/persistence.spec.ts`) | **2 pass** |
 
 These are the results of `npm run test:unit`, `npm run test:integration` (runner outcome PASSED,
@@ -336,6 +338,13 @@ What is still not covered:
 
 ## Known limitations
 
+- **Preview expiry is not waited for in a browser.** The ten-minute limit is tested with an explicit
+  clock in `tests/unit/web-preview-binding.test.ts`. The browser tests cover every other refusal
+  through the real stack.
+- **Replay after a web server restart is tested as a rule, not end to end.** While the server runs, a
+  used preview token is refused by its register (`PREVIEW_USED`, tested in the browser). After a
+  restart the register is empty and the moved store revision refuses it instead (`PREVIEW_STALE`);
+  that pairing is asserted in the unit tests.
 - **Two defects in the tests, not in the product, were found on the first real run of the write
   phases (3 December 2026) and fixed without weakening an assertion.** First, the check that a
   refusal does not echo the grant used the invented grant `true`, and that word also occurs in the

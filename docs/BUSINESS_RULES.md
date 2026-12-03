@@ -479,6 +479,13 @@ is refused before anything is read or written. The operator named in the audit t
 verified grant, never from the payload. A payload that names its own actor, role or approval is
 refused: those are unknown fields (see "Strict input").
 
+For a change that is previewed first (registration, snapshot, correction, CSV import), the web
+server issues that grant only for exactly what was previewed: the confirmation must carry the token
+of a valid preview of the same data, made in the same operator session within the last ten minutes,
+not used before, and calculated against data that has not changed since. Otherwise nothing is saved
+and the change must be previewed again (see "Request flow: a change" in
+[ARCHITECTURE.md](ARCHITECTURE.md)).
+
 ### Validation
 
 - Required fields must be present. An empty optional field is "not provided", never zero.

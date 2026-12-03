@@ -38,10 +38,14 @@ starting work, and update it when you finish.
    `web/lib/schemas.ts` and the integration tests.
 7. **The Gateway's embedded Node runtime has no time-zone data for `Intl`** (only UTC resolves). Backend
    validation must not depend on `Intl`; time zones are checked against `src/timezones.js`.
-8. **Registration, snapshots and CSV imports are preview, then confirm.** A preview method validates
-   and recalculates in the backend and saves nothing; the confirm step re-submits exactly the previewed
-   arguments. A soft launch review and a stage change are single-step forms with no preview method. In
-   every case the backend validates the whole change and refuses it as a whole on any error.
+8. **Registration, snapshots, corrections and CSV imports are preview, then confirm.** A preview
+   method validates and recalculates in the backend and saves nothing; the confirm step re-submits
+   the previewed arguments. Those arguments come back from the browser, so the web server signs a
+   grant for them only after `web/lib/server/previews.ts` has verified the preview token it issued:
+   same operator session, same operation, exactly the same arguments, unchanged store revision, not
+   expired, not used before. Never sign arguments from a confirm request without that check. A soft
+   launch review and a stage change are single-step forms with no preview method. In every case the
+   backend validates the whole change and refuses it as a whole on any error.
 
 ## Business rules (do not break these)
 
@@ -111,6 +115,9 @@ starting work, and update it when you finish.
   prints it).
 - The web app requires operator sign-in, a same-origin check and a CSRF token on every Server Action
   that changes data. Keep the dashboard bound to `127.0.0.1`.
+- Hidden form fields are browser-controlled input. Anything a later request sends back (previewed
+  arguments, identifiers, tokens) is verified on the server before it is trusted. The preview token
+  and the grant use different keys, and both keys stay on the server.
 - Tests run on an isolated test store in a temporary folder, on their own Gateway instance. Never point
   tests at the demo workspace or at operational data. The reset tool fails closed: keep it that way.
 - The audit trail is a local hash chain. Never describe it as tamper-proof or externally anchored:

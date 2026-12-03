@@ -8,15 +8,23 @@
 // backend through the generated Graft client with a single-use grant signed for exactly
 // the arguments being sent. No figure is calculated here: previews and results are the
 // backend's own.
+//
+// A previewed change is confirmed in a second request, whose arguments come back from the
+// browser. They are signed only when they carry the token this server issued for a valid
+// preview of exactly those arguments, by this operator session, for this operation, against
+// the store as it still is (lib/server/previews.ts). Changes run one at a time.
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import type { FlowError, FlowState, SignInState } from "@/lib/flow";
 import { validationDetailsSchema } from "@/lib/schemas";
 import { AccessError, BackendError, toErrorView } from "@/lib/server/errors";
-import { previewCsvImport, previewProjectRegistration, previewSnapshot, type Result } from "@/lib/server/fieldwork";
+import { getServiceHealth, previewCsvImport, previewProjectRegistration, previewSnapshot, type Result } from "@/lib/server/fieldwork";
+import type { Operation } from "@/lib/server/grants";
 import { safeReturnPath } from "@/lib/server/guard";
 import { importCsv, recordSnapshot, recordSoftLaunchReview, registerProject, updateFieldworkStage } from "@/lib/server/operations";
+import { assertPreviewFresh, assertPreviewUnused, consumePreview, inChangeOrder, issuePreviewToken, verifyPreviewToken } from "@/lib/server/previews";
+import { sessionSecret } from "@/lib/server/security";
 import { assertSameOrigin, authoriseRequest, signIn, signOut } from "@/lib/server/session";
 import type { Preview, Saved } from "@/lib/schemas";
 
@@ -52,23 +60,44 @@ function toFlowError(err: unknown): FlowError {
   return error;
 }
 
-/** Runs a preview for an authorised operator. `args` are echoed back so a confirmation sends exactly what was previewed. */
-async function previewFlow(form: FormData, build: () => string[], run: (args: string[]) => Promise<Result<Preview>>): Promise<FlowState> {
+/** The secret that preview tokens are made with: the server's own, never sent anywhere. */
+function previewSecret(): Buffer {
+  const secret = sessionSecret();
+  if (!secret) throw new AccessError("NOT_CONFIGURED", "Operator access is not set up on this server.");
+  return secret;
+}
+
+/**
+ * Runs a preview for an authorised operator. `args` are echoed back with a token that binds
+ * them to this preview: a confirmation is accepted only for exactly what was previewed.
+ */
+async function previewFlow(form: FormData, operation: Operation, build: () => string[], run: (args: string[]) => Promise<Result<Preview>>): Promise<FlowState> {
   try {
-    await authoriseRequest(form.get("csrf"));
+    const session = await authoriseRequest(form.get("csrf"));
     const args = build();
     if (args.some((arg) => arg.length > MAX_ARGUMENT_CHARS)) {
       return { status: "error", error: { code: "PAYLOAD_TOO_LARGE", title: "Too much data", message: "The submitted data is larger than this application accepts in one change." } };
     }
     const result = await run(args);
-    return { status: "preview", preview: result.data, args };
+    // Only a preview the backend found valid can be confirmed, so only that gets a token.
+    const token = result.data.valid
+      ? issuePreviewToken(previewSecret(), {
+        operation, args, sessionId: session.sid, operatorId: session.operatorId,
+        store: { revision: result.meta.revision, mode: result.meta.mode, storeKind: result.meta.storeKind },
+      })
+      : null;
+    return { status: "preview", preview: result.data, args, token };
   } catch (err) {
     return { status: "error", error: toFlowError(err) };
   }
 }
 
-/** Saves a previously previewed change for an authorised operator. */
-async function confirmFlow(form: FormData, argCount: number, run: (args: string[], operatorId: string) => Promise<Result<Saved>>): Promise<FlowState> {
+/**
+ * Saves a previously previewed change for an authorised operator. The arguments arrive from
+ * the browser, so nothing is signed until the preview token proves that this session
+ * previewed exactly these arguments for this operation and that the store has not changed.
+ */
+async function confirmFlow(form: FormData, operation: Operation, argCount: number, run: (args: string[], operatorId: string) => Promise<Result<Saved>>): Promise<FlowState> {
   try {
     const session = await authoriseRequest(form.get("csrf"));
     const args: string[] = [];
@@ -79,7 +108,16 @@ async function confirmFlow(form: FormData, argCount: number, run: (args: string[
       }
       args.push(value);
     }
-    const result = await run(args, session.operatorId);
+    const verified = verifyPreviewToken(previewSecret(), form.get("previewToken"), { operation, args, sessionId: session.sid, operatorId: session.operatorId });
+    const result = await inChangeOrder(async () => {
+      // Checked and saved as one step: no other change from this server can land in between.
+      assertPreviewUnused(verified);
+      const health = await getServiceHealth();
+      assertPreviewFresh(verified, { revision: health.meta.revision, mode: health.meta.mode, storeKind: health.meta.storeKind });
+      // Used from here on, whatever the backend answers: a second attempt needs a new preview.
+      consumePreview(verified);
+      return run(args, session.operatorId);
+    });
     revalidatePath("/", "layout");
     return { status: "saved", saved: result.data };
   } catch (err) {
@@ -150,11 +188,11 @@ function registrationArgs(form: FormData): string[] {
 }
 
 export async function previewRegistrationAction(_previous: FlowState, form: FormData): Promise<FlowState> {
-  return previewFlow(form, () => registrationArgs(form), ([payload]) => previewProjectRegistration(payload));
+  return previewFlow(form, "registerProject", () => registrationArgs(form), ([payload]) => previewProjectRegistration(payload));
 }
 
 export async function confirmRegistrationAction(_previous: FlowState, form: FormData): Promise<FlowState> {
-  return confirmFlow(form, 1, ([payload], operatorId) => registerProject(payload, operatorId));
+  return confirmFlow(form, "registerProject", 1, ([payload], operatorId) => registerProject(payload, operatorId));
 }
 
 // ---------------------------------------------------------------------------------------
@@ -191,18 +229,18 @@ function snapshotArgs(form: FormData): string[] {
 }
 
 export async function previewSnapshotAction(_previous: FlowState, form: FormData): Promise<FlowState> {
-  return previewFlow(form, () => snapshotArgs(form), ([payload]) => previewSnapshot(payload));
+  return previewFlow(form, "recordSnapshot", () => snapshotArgs(form), ([payload]) => previewSnapshot(payload));
 }
 
 export async function confirmSnapshotAction(_previous: FlowState, form: FormData): Promise<FlowState> {
-  return confirmFlow(form, 1, ([payload], operatorId) => recordSnapshot(payload, operatorId));
+  return confirmFlow(form, "recordSnapshot", 1, ([payload], operatorId) => recordSnapshot(payload, operatorId));
 }
 
 // ---------------------------------------------------------------------------------------
 // CSV import
 
 export async function previewImportAction(_previous: FlowState, form: FormData): Promise<FlowState> {
-  return previewFlow(form, () => {
+  return previewFlow(form, "importCsv", () => {
     const csvValue = form.get("csvText");
     // The file content is passed on exactly as given: its hash identifies the import.
     return [text(form, "kind"), typeof csvValue === "string" ? csvValue : ""];
@@ -210,7 +248,7 @@ export async function previewImportAction(_previous: FlowState, form: FormData):
 }
 
 export async function confirmImportAction(_previous: FlowState, form: FormData): Promise<FlowState> {
-  return confirmFlow(form, 2, ([kind, csvText], operatorId) => importCsv(kind, csvText, operatorId));
+  return confirmFlow(form, "importCsv", 2, ([kind, csvText], operatorId) => importCsv(kind, csvText, operatorId));
 }
 
 // ---------------------------------------------------------------------------------------
@@ -219,7 +257,9 @@ export async function confirmImportAction(_previous: FlowState, form: FormData):
 async function directFlow(form: FormData, build: () => string, run: (payload: string, operatorId: string) => Promise<Result<Saved>>): Promise<FlowState> {
   try {
     const session = await authoriseRequest(form.get("csrf"));
-    const result = await run(build(), session.operatorId);
+    // Single step, but in the same queue as confirmations, so it cannot land between a
+    // confirmation's freshness check and its save.
+    const result = await inChangeOrder(() => run(build(), session.operatorId));
     revalidatePath("/", "layout");
     return { status: "saved", saved: result.data };
   } catch (err) {
