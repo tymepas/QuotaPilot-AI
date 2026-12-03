@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { TableWrap, td, th } from "@/components/analytics/common";
 import { RiskBadge, StageBadge } from "@/components/status";
+import { CopilotLink } from "@/components/copilot/CopilotLink";
 import { Card, CardHeader, ErrorPanel, PageHeader } from "@/components/ui";
 import { formatCount, formatDay, formatPace, formatRemaining, UNKNOWN } from "@/lib/format";
 import { toErrorView } from "@/lib/server/errors";
@@ -16,7 +17,9 @@ export default async function RecoveryIndexPage() {
     <PageHeader
       title="Recovery Simulator"
       description="Choose an active project to evaluate recovery options against its observed data and recorded vendor commitments."
-    />
+    >
+      <CopilotLink guide="portfolio-deadlines" label="Ask the copilot which projects may miss their deadline" />
+    </PageHeader>
   );
   let intel;
   try {

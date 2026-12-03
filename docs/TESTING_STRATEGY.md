@@ -38,9 +38,58 @@ is not repeated here. See "What is and is not covered on this machine today".
 
 Phase 2 added: unit tests for the analytics, the recovery engine and the time-zone rules (the rules are compared with full ICU data); the backend-to-web contract test parses every analytical output and every candidate simulation; integration tests (`tests/integration/analytics.test.ts`, and a writes-phase test in `writes/changes.test.ts`) prove Graft == MCP == engine for every project and that analysis and simulation change nothing, consume no grant and append no audit event; Playwright specs `analytics.spec.ts` and `recovery.spec.ts` check the backend's values in the views and drive the simulator form; the mobile and Gateway-down specs cover the new pages.
 
+Phase 3 added (details and counts in [PHASE3_AI_COPILOT.md](PHASE3_AI_COPILOT.md), sections 14 and 16):
+
+- **Unit.** `services/fieldwork/tests/actions.test.js`: store generation, the proposal preview, and
+  every approval check (stale revision, expiry at execution, replay, another store generation, exact
+  proposal and operator binding) through the public mutation, so they run under the writer lock as in
+  production; the internal lifecycle; the tracking reads. `tests/unit/copilot-boundary.test.ts`: the
+  tool allowlist against the backend's real public surface, the invocation guard, execution modes
+  (including that mock mode makes no HTTP request at all), limits, the review token, and the whole
+  chain from investigation to recorded action in process. `tests/unit/copilot-evals.test.ts`: the
+  28-case **deterministic evaluation suite**. These run the real engine (OpenAI Agents SDK runner,
+  guard, validation) against the real backend classes in process, through
+  `tests/support/copilot-harness.ts`; "adversarial" cases use a scripted stand-in for a misbehaving
+  model. No Gateway is involved, so they are unit tests and are called that.
+- **Integration (real Gateway).** `tests/integration/copilot.test.ts` (read-only phase): the Agents
+  SDK's MCP client discovers the Gateway's 32 tools and offers 10; a native tool call returns what
+  the generated client returns; mock investigations are built on evidence that really came back over
+  MCP and change nothing; the guard refuses mutation tools on the real transport.
+  `tests/integration/actions/` (project `integration-actions`, first in the writes phase, on the
+  freshly reset store): recording an approved action through the generated client, the refusals
+  through Graft and MCP, and three concurrent confirmations of one approval recording exactly one
+  action. `persistence.test.ts` gained two tests: actions and their audit events after a Gateway
+  restart, and an approval used before the restart refused by the new process.
+- **End-to-end.** `copilot.spec.ts` (desktop, read-only): entry points, portfolio and project
+  investigations with values compared against the backend, tool activity, the evidence explorer,
+  drafts (edit and copy, read back from the clipboard), the demonstration scenarios, an injected
+  question. `copilot-actions.spec.ts` (project `copilot-actions`, first in the writes phase; the
+  `changes` project depends on it so the two never write at once): sign-in, review, reject without
+  any change, confirm, the recorded action and its audit history, tracking and status updates, and
+  edited, expired and stale confirmations. The mobile, Gateway-down and persistence specs each
+  gained one test.
+- **Not run by any of this:** the optional, paid live-model evaluation (`npm run eval:live`,
+  project `live-eval`). Its global setup refuses to run unless `scripts/live-eval.mjs` activated it
+  after checking the product owner's explicit settings. It has not been run.
+
+- **Added by the finalisation review.** `tests/unit/copilot-live-readiness.test.ts` captures the
+  request the Agents SDK would hand to a provider (tools, output type, settings, input) with a model
+  substitute and checks it; no provider exists in the test. `tests/unit/dependency-surface.test.ts`
+  keeps the `tar` override, its unreachability and the SDK's compatibility under test.
+  `tests/support/tracing-probe.mjs` is run as a child process with `NODE_ENV=production`, because
+  inside the test environment the SDK disables tracing by itself and a test there would prove
+  nothing.
+
+**Mock mode is forced, not assumed.** The test runner sets `AI_MODE=mock` and an empty
+`OPENAI_API_KEY`, `OPENAI_MODEL` and `AI_LIVE_CONFIRM` for every phase, whatever the shell or `.env`
+says. The vitest unit and integration projects set the same values in `vitest.config.mts`, and
+`npm run verify` sets them for its test steps, so a direct `npx vitest run` is covered too. A unit
+test asserts the environment it runs in. Only the `live-eval` project is exempt, and it refuses to
+start unless `scripts/live-eval.mjs` activated it.
+
 Nothing in the integration or end-to-end layers is mocked. A test that uses no Gateway is a unit
 test and is called one, including the two files in `tests/unit/` that exercise the whole write path
-in process (`web-contract.test.ts`, `web-authorisation.test.ts`).
+in process (`web-contract.test.ts`, `web-authorisation.test.ts`) and the Phase 3 files above.
 
 ## Unit tests
 
@@ -322,7 +371,11 @@ What is still not covered:
 - Assertions use stable `data-testid` attributes and accessible roles, not styling.
 - Fixture values in tests come from the deterministic seed; if the seed generator changes, the tests
   must change deliberately.
-- No test calls a paid service. No test needs `OPENAI_API_KEY`.
+- No test calls a paid service. No test needs `OPENAI_API_KEY`, and the runner clears it. The only
+  thing that can call a model is the optional live evaluation, which is not a test of `verify` and
+  runs only on the product owner's explicit activation.
+- A deterministic or scripted model substitute is never described as a language model, and its
+  results are never reported as live-model quality.
 
 ## Security scan (`npm run security:scan`)
 

@@ -163,6 +163,58 @@ Notes:
 | `imports` | ImportRecord[] | Empty in the seed |
 | `usedGrants` | UsedGrant[] | Empty in the seed |
 | `auditEvents` | AuditEvent[] | Empty in the seed |
+| `storeGeneration` | string, optional (Phase 3) | `gen_<uuid>`: the identity of this store instance. Absent in the committed seed and in a store written before Phase 3; see "Store generation" below |
+| `recoveryActions` | RecoveryAction[], optional (Phase 3) | Internal follow-ups an operator approved. Absent until the first one is recorded; see "Recovery action" below |
+
+Both Phase 3 fields are optional, so `schemaVersion` stays `2` and a store written by Phase 2 loads
+unchanged. Nothing was migrated and the demo workspace was not reset to introduce them.
+
+### Store generation
+
+`storeGeneration` identifies the store **instance**. With `revision` it is what an approval of a
+recovery action is bound to, so a store that was reset or restored does not make an outstanding
+approval valid again merely because its revision matches.
+
+- Assigned (random) by `npm run data:reset` and `npm run demo:reset -- --confirm`, and by the first
+  saved change of a store that has none. Never changed by an ordinary change or by a restart.
+- A document without the field is identified by a derived value, `legacy_<hash>` of the dataset ID
+  and the creation time and size of the file it was read from. The derived value is reported in
+  `meta.storeGeneration` and is **never persisted**; the first saved change replaces it.
+- Replaced by `npm run store:rotate-generation -- --confirm`, which changes nothing else (data,
+  revision and audit trail stay as they are) and runs under the writer lock.
+
+**Restoring a store from a backup (supported procedure).** In "Recovery" above, after copying a
+`.bak` or backup file over the store and before starting the Gateway, run
+`npm run store:rotate-generation -- --confirm`. A restored file carries the generation and revision
+it had when it was saved; without the rotation, an approval that was outstanding for exactly that
+generation and revision, still inside its ten-minute life and not yet used, would be accepted again.
+After the rotation every such approval is refused (`STORE_GENERATION_MISMATCH`).
+
+### Recovery action
+
+An internal tracking record. Recording or updating one changes no project, snapshot, quota,
+allocation, commitment or budget, and contacts nobody. Full description:
+[PHASE3_AI_COPILOT.md](PHASE3_AI_COPILOT.md), section 13.
+
+| Field | Notes |
+|---|---|
+| `actionId` | `RA-0001`, sequential per store |
+| `projectId`, `actionType`, `actionTypeLabel`, `description` | One of eleven types; the description as the operator reviewed it |
+| `parameters` | Only those given: `vendorId`, `commitmentId`, `quotaCellId`, `completes`, `extensionHours`, `newTarget`, `amount`, `currency`, `note`. A parameter that was not given is absent, never zero |
+| `internalOnly` | Always `true`; anything else is refused on load |
+| `status` | `OPEN`, `IN_PROGRESS`, `COMPLETED`, `CANCELLED`: the internal task, not anything external |
+| `scenario`, `scenarioResult` | The simulated scenario and the deterministic result **at the moment of approval** (status, conditions, remaining shortfall, cost, outcome, uncertainties), or `null` |
+| `evidence`, `evidenceDigest` | Up to 12 evidence items the operator reviewed (reference, tool, label, value, unit, observation time) and the SHA-256 of that list |
+| `investigation` | `{ investigationId, mode: MOCK or OPENAI, question }` |
+| `sourceRevision`, `storeGeneration` | The store state the proposal was prepared and approved against |
+| `approval` | `{ approvalId, approvedBy, approvedAt, expiresAt, expectedRevision, proposalSha256, meaning }`. One approval records one action: a document with the same `approvalId` on two actions is invalid |
+| `requiredExternalApprovals` | `{ kind, code, message, status: "PENDING" }[]`: client, vendor, commercial, management or source decisions this follow-up waits for. Recording the action gives none of them |
+| `outstandingConditions` | The simulation's outstanding conditions at approval |
+| `history` | `{ at, by, event: RECORDED or STATUS_CHANGED, fromStatus, toStatus, note }[]` |
+| `createdAt`, `updatedAt` | System time |
+
+Its audit events have `operation` `recordRecoveryAction` or `updateRecoveryActionStatus` and a
+summary with `actionId`, `internalOnly: true` and `fieldworkDataChanged: false`.
 
 Conventions for every record:
 
@@ -778,7 +830,8 @@ contributes its last known figures and is counted in `projectsWithStaleData` and
 ## Planned model changes (not implemented)
 
 Carried over from the Phase 0 list: nested quotas; users and roles beyond the operator identity
-carried by a grant; recovery actions and an action log; a real database in place of the JSON file.
+carried by a grant; a real database in place of the JSON file. Recovery actions and their history
+were implemented in Phase 3 (above); recording an external decision against an action is not.
 
 Gaps recorded during Phase 1, none of them decided: a migration path between schema versions (today a
 store of another version is refused and the demo workspace is reset); an externally anchored audit

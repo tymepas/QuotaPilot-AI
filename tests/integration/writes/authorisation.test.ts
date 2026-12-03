@@ -9,7 +9,7 @@ import crypto from "node:crypto";
 import { beforeAll, describe, expect, it } from "vitest";
 import type { McpSession } from "../../support/mcp-client";
 import {
-  EXAMPLES, RUN, WRITE_METHODS, dataOf, exampleArgs, expectNoSecrets, graft, mcpSession, mintGrant, operate, operateOverMcp, storeState, useGateway, type AnyData,
+  ALL_WRITE_METHODS, EXAMPLES, RUN, dataOf, exampleArgs, expectNoSecrets, graft, mcpSession, mintGrant, operate, operateOverMcp, storeState, useGateway, type AnyData,
 } from "../support";
 
 let mcp: McpSession;
@@ -31,7 +31,8 @@ describe("write-enabled instance", () => {
 });
 
 describe("a mutation without a valid grant is refused and saves nothing", () => {
-  it.each(WRITE_METHODS)("%s: no grant, through the generated client and through MCP", async (method) => {
+  // Every method of FieldworkOperations, including the two Phase 3 recovery action mutations.
+  it.each(ALL_WRITE_METHODS)("%s: no grant, through the generated client and through MCP", async (method) => {
     const before = await storeState();
     const args = exampleArgs(method);
     expect(await operate(method, args, "")).toMatchObject({ ok: false, error: { code: "GRANT_REQUIRED" } });
@@ -40,7 +41,7 @@ describe("a mutation without a valid grant is refused and saves nothing", () => 
     expect(await storeState()).toEqual(before);
   });
 
-  it.each(WRITE_METHODS)("%s: invented or caller-asserted grants", async (method) => {
+  it.each(ALL_WRITE_METHODS)("%s: invented or caller-asserted grants", async (method) => {
     const before = await storeState();
     const args = exampleArgs(method);
     const forged = ["approved", "true", "admin", "v1.e30.AAAA", "v1..", `v1.${Buffer.from(JSON.stringify({ op: method, actor: "admin" })).toString("base64url")}.${"A".repeat(86)}`];

@@ -20,7 +20,12 @@ const { buildSeed } = seedModule;
 export const ENV_KEYS = ['QUOTAPILOT_MODE', 'QUOTAPILOT_DATA_FILE', 'QUOTAPILOT_TEST_NOW', 'QUOTAPILOT_WRITES', 'QUOTAPILOT_GRANT_PUBLIC_KEY'];
 export const REFERENCE_TIME = '2026-12-03T09:00:00Z';
 export const REFERENCE_MS = Date.parse(REFERENCE_TIME);
+/** The five ingestion mutations. Each takes fieldwork data and a grant. */
 export const WRITE_METHODS = ['registerProject', 'recordSnapshot', 'importCsv', 'recordSoftLaunchReview', 'updateFieldworkStage'];
+/** The Phase 3 mutations of internal recovery actions. They need an operator approval as well (tests/actions.test.js). */
+export const ACTION_WRITE_METHODS = ['recordRecoveryAction', 'updateRecoveryActionStatus'];
+/** Every method of FieldworkOperations. */
+export const ALL_WRITE_METHODS = [...WRITE_METHODS, ...ACTION_WRITE_METHODS];
 
 /**
  * A fresh copy of the synthetic seed that is safe to modify.

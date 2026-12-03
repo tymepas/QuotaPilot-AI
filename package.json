@@ -21,9 +21,11 @@
     "graft:sync": "node scripts/graft-sync.mjs",
     "data:reset": "node services/fieldwork/tools/reset-data.js",
     "data:build-seed": "node services/fieldwork/tools/build-seed.js",
+    "store:rotate-generation": "node services/fieldwork/tools/rotate-generation.js",
     "test:unit": "vitest run --project unit",
     "test:integration": "node scripts/run-tests.mjs integration",
     "test:e2e": "node scripts/run-tests.mjs e2e",
+    "eval:live": "node scripts/live-eval.mjs",
     "lint": "eslint .",
     "typecheck": "tsc -p web/tsconfig.json --noEmit && tsc -p tsconfig.json --noEmit",
     "security:scan": "node scripts/scan-secrets.mjs",
@@ -32,6 +34,11 @@
     "network:check": "node scripts/network-check.mjs",
     "operator:init": "node scripts/operator-init.mjs",
     "operator:set-code": "node scripts/operator-init.mjs --prompt"
+  },
+  "overrides": {
+    "@openai/agents-core": {
+      "tar": "8.1.2"
+    }
   },
   "devDependencies": {
     "@playwright/test": "1.65.2",

@@ -58,4 +58,20 @@ test.describe("Gateway unavailable", () => {
     expect(body.graft.ok).toBe(false);
     expect(body.mcp).toMatchObject({ ok: false, toolCount: 0 });
   });
+
+  test("the copilot and the recorded actions show the same truthful state, and nothing is investigated", async ({ page }) => {
+    await page.goto("/copilot?scope=project&projectId=QP-2602&guide=project-risk");
+    await expect(page.getByRole("heading", { level: 1, name: "AI Fieldwork Copilot" })).toBeVisible();
+    await expect(page.getByTestId("error-panel")).toHaveAttribute("data-error-kind", "GATEWAY_UNAVAILABLE");
+    // No form to run, no findings, no recommendation, no draft, no proposal.
+    for (const testId of ["copilot-workspace", "copilot-run", "investigation", "copilot-finding", "recovery-option", "draft", "proposal"]) {
+      await expect(page.getByTestId(testId), testId).toHaveCount(0);
+    }
+    await page.goto("/actions");
+    await expect(page.getByTestId("error-panel")).toHaveAttribute("data-error-kind", "GATEWAY_UNAVAILABLE");
+    await expect(page.getByTestId("actions-table")).toHaveCount(0);
+    await page.goto("/actions/RA-0001");
+    await expect(page.getByTestId("error-panel")).toHaveAttribute("data-error-kind", "GATEWAY_UNAVAILABLE");
+    await expect(page.getByTestId("action-detail")).toHaveCount(0);
+  });
 });

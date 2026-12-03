@@ -15,7 +15,7 @@
 import { FieldworkOperations, FieldworkService, GraftConfig } from "@graft/npm-quotapilot-fieldwork";
 import { z } from "zod";
 import {
-  auditTrailSchema, deliveryForecastSchema, healthSchema, importTemplateSchema, importTemplatesSchema, metaSchema, portfolioIntelligenceSchema,
+  actionDetailSchema, actionListSchema, actionPreviewSchema, auditTrailSchema, deliveryForecastSchema, healthSchema, importTemplateSchema, importTemplatesSchema, metaSchema, portfolioIntelligenceSchema,
   portfolioSchema, portfolioVendorsSchema, previewSchema, projectDetailsSchema, projectListSchema, qualityIntelligenceSchema, quotaIntelligenceSchema,
   recoveryOptionsSchema, registrationOptionsSchema, simulationSchema, snapshotListSchema, surveyPerformanceSchema, vendorIntelligenceSchema, vendorsSchema,
 } from "../schemas";
@@ -173,3 +173,15 @@ export const getRecoveryOptions = (projectId: string) =>
 
 export const simulateRecoveryScenario = (scenarioJson: string) =>
   call("simulateRecoveryScenario", simulationSchema, () => service().simulateRecoveryScenario(scenarioJson));
+
+// Phase 3 internal recovery actions: a read-only preview and two reads. Recording and status
+// changes are in ./operations.ts and need an operator approval and grant.
+
+export const previewRecoveryAction = (proposalJson: string) =>
+  call("previewRecoveryAction", actionPreviewSchema, () => service().previewRecoveryAction(proposalJson));
+
+export const listRecoveryActions = (filtersJson: string) =>
+  call("listRecoveryActions", actionListSchema, () => service().listRecoveryActions(filtersJson));
+
+export const getRecoveryAction = (actionId: string) =>
+  call("getRecoveryAction", actionDetailSchema, () => service().getRecoveryAction(actionId));

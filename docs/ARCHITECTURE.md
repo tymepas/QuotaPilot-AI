@@ -395,10 +395,37 @@ and a `noindex` tag rather than a 404 status. This is Next.js behaviour and acce
   access rewriting the entire local store, trail and revision together. No external audit service
   is used in Phase 1.
 
+## Phase 3: the AI copilot and recovery actions
+
+Detailed in [PHASE3_AI_COPILOT.md](PHASE3_AI_COPILOT.md). In terms of the boundaries above:
+
+- **A second, read-only path into the backend.** The web server runs one agent with the OpenAI
+  Agents SDK (`web/lib/copilot/`). It reaches the backend through the Gateway's native MCP endpoint,
+  not through the generated client, and only through an invocation guard. It is offered ten
+  read-only tools of the 32 the Gateway publishes. The page-rendering path (generated Graft client)
+  is unchanged. No REST endpoint was added; the copilot's own entry points are Server Actions.
+- **The model is outside the trust boundary.** It holds no credential and has no tool that changes
+  anything. What it returns is checked against the evidence of its own tool calls before it is
+  shown. The same checks run on the deterministic mock that replaces the model by default.
+- **The change path gained one operation family, not a new mechanism.** Recording an internal
+  recovery action uses the Phase 1 mechanism (operator session, same-origin and CSRF checks, review
+  then confirm, a single-use Ed25519 grant bound to the exact arguments) plus an approval that the
+  backend checks **under its writer lock**: exact proposal, operator, store generation, revision,
+  expiry, not used before. This closes, for this operation, the four limits recorded for the Phase 1
+  preview binding (web-side revision check, arrival-time expiry, in-process replay register,
+  revision-only store binding). The Phase 1 operations keep their Phase 1 binding.
+- **The store gained an identity.** `storeGeneration` (see [DATA_MODEL.md](DATA_MODEL.md)) is
+  reported in every response's `meta`.
+- **Web server state.** Investigations are held in the web server's memory (bounded, not persisted);
+  recorded actions are in the fieldwork store.
+
 ## Not built yet
 
 A database, user accounts and roles, authentication or TLS on the Gateway itself, connectors to
 survey or sample platforms (data enters by form or CSV only), real (non-synthetic) data, an
-externally anchored audit log, recording or executing recovery actions (Phase 2 built a read-only recovery simulator; see [PHASE2_ANALYTICS.md](PHASE2_ANALYTICS.md)), the AI copilot (no model call is made;
-`AI_MODE=mock`), the modules shown as planned in the navigation, deployment. See
+externally anchored audit log, executing any recovery action outside this product (Phase 3 records
+an operator-approved INTERNAL follow-up only: it sends nothing and changes no fieldwork figure; see
+[PHASE3_AI_COPILOT.md](PHASE3_AI_COPILOT.md)), a live model run (the OpenAI path exists, but
+`AI_MODE=mock` is the default and no model call has been made), recording an external decision
+against an action, deployment. See
 [DEVELOPMENT_PROGRESS.md](DEVELOPMENT_PROGRESS.md).

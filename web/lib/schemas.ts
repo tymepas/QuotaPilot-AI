@@ -29,6 +29,8 @@ export const metaSchema = z.object({
   clockMode: nullableStr,
   referenceTime: nullableStr,
   revision: nullableInt,
+  /** Identity of the store instance that answered. An approval is bound to it together with the revision. */
+  storeGeneration: nullableStr,
 });
 
 export const healthSchema = z.object({
@@ -42,7 +44,7 @@ export const healthSchema = z.object({
   dataset: z.object({
     datasetId: str, schemaVersion: int, synthetic: bool, seed: nullableInt, source: str, storeKind: str, revision: int,
     projectCount: int, snapshotCount: int, quotaObservationCount: int, vendorCount: int, vendorObservationCount: int,
-    importCount: int, auditEventCount: int,
+    importCount: int, auditEventCount: int, storeGeneration: str, recoveryActionCount: int,
   }),
   clock: z.object({ mode: str, referenceTime: nullableStr, fixed: bool }),
   rulesVersion: str,
@@ -1246,3 +1248,160 @@ export type DeliveryForecast = z.infer<typeof deliveryForecastSchema>;
 export type RecoveryOptions = z.infer<typeof recoveryOptionsSchema>;
 export type Simulation = z.infer<typeof simulationSchema>;
 export type OutcomeStatus = z.infer<typeof outcomeStatusSchema>;
+
+// ---------------------------------------------------------------------------------------
+// Phase 3: internal recovery actions (tracking records). Recording or updating one changes
+// no fieldwork figure and contacts nobody; external decisions stay PENDING.
+// ---------------------------------------------------------------------------------------
+
+export const actionStatusSchema = z.enum(["OPEN", "IN_PROGRESS", "COMPLETED", "CANCELLED"]);
+export const actionTypeSchema = z.enum([
+  "REQUEST_VENDOR_CAPACITY_CONFIRMATION", "REQUEST_ADDITIONAL_SAMPLE", "REQUEST_TARGETED_QUOTA_RECOVERY", "REQUEST_UPDATED_OBSERVATIONS",
+  "INVESTIGATE_LOW_INCIDENCE", "INVESTIGATE_LOI_DEVIATION", "REVIEW_QUALITY_REJECTIONS", "REQUEST_DEADLINE_EXTENSION",
+  "REQUEST_QUOTA_RELAXATION", "ESCALATE_DELIVERY_RISK", "REQUEST_BUDGET_APPROVAL",
+]);
+
+const evidenceValueSchema = z.union([num, str, bool, z.null()]);
+const externalDecisionSchema = z.object({ kind: str, code: str, message: str, status: z.literal("PENDING") });
+const conditionSchema = z.object({ code: str, message: str });
+const actionEvidenceSchema = z.object({ ref: str, tool: str, label: str, value: evidenceValueSchema, unit: nullableStr, observedAt: nullableStr });
+const actionParametersSchema = z.object({
+  vendorId: str.optional(), commitmentId: str.optional(), quotaCellId: str.optional(), completes: int.optional(), extensionHours: int.optional(),
+  newTarget: int.optional(), amount: num.optional(), currency: str.optional(), note: str.optional(),
+});
+/** The material part of a simulation that a proposal claims and the backend re-derives. */
+const scenarioDigestSchema = z.object({
+  status: str, conditions: z.array(str), remainingShortfallConfirmed: nullableInt, remainingShortfallConditional: nullableInt,
+  costStatus: str, totalCost: nullableNum, currency: nullableStr,
+});
+const investigationRefSchema = z.object({ investigationId: str, mode: z.enum(["MOCK", "OPENAI"]), question: str });
+
+/** A proposal in its canonical, backend-normalised form: exactly what an approval is bound to. */
+export const actionProposalSchema = z.object({
+  projectId: str,
+  actionType: actionTypeSchema,
+  description: str,
+  parameters: actionParametersSchema,
+  scenario: z.record(str, z.unknown()).nullable(),
+  scenarioResult: scenarioDigestSchema.nullable(),
+  evidence: z.array(actionEvidenceSchema),
+  investigation: investigationRefSchema,
+  sourceRevision: int,
+  sourceGeneration: str,
+});
+
+export const actionPreviewSchema = z.object({
+  preview: z.literal(true),
+  saved: z.literal(false),
+  valid: bool,
+  errorCount: int,
+  errors: z.array(problemSchema.extend({ details: z.unknown().optional() })),
+  notice: str,
+  store: z.object({ revision: int, storeGeneration: str }),
+  proposal: actionProposalSchema.nullable(),
+  proposalJson: nullableStr,
+  proposalSha256: nullableStr,
+  actionTypeLabel: str.optional(),
+  project: z.object({ projectId: str, projectName: str, clientName: str, deadlineAt: str }).optional(),
+  revalidation: z.object({
+    simulated: bool,
+    outcome: simulationSummaryShape.outcome.nullable(),
+    digest: scenarioDigestSchema.nullable(),
+    uncertainties: z.array(conditionSchema),
+    matchesProposal: bool,
+  }).optional(),
+  requiredExternalApprovals: z.array(externalDecisionSchema).optional(),
+  outstandingConditions: z.array(conditionSchema).optional(),
+  wouldChange: z.object({ recoveryActions: int, fieldworkData: z.literal("NOTHING") }).optional(),
+});
+
+const actionHistorySchema = z.object({
+  at: str, by: str, event: z.enum(["RECORDED", "STATUS_CHANGED"]), fromStatus: actionStatusSchema.nullable(), toStatus: actionStatusSchema, note: nullableStr,
+});
+
+export const recoveryActionSchema = z.object({
+  actionId: str,
+  projectId: str,
+  actionType: actionTypeSchema,
+  actionTypeLabel: str,
+  description: str,
+  parameters: actionParametersSchema,
+  internalOnly: z.literal(true),
+  status: actionStatusSchema,
+  scenario: z.record(str, z.unknown()).nullable(),
+  scenarioResult: scenarioDigestSchema.extend({
+    outcome: simulationSummaryShape.outcome, uncertainties: z.array(conditionSchema), simulatedAt: str, referenceTime: str,
+  }).nullable(),
+  evidence: z.array(actionEvidenceSchema),
+  evidenceDigest: str,
+  investigation: investigationRefSchema,
+  sourceRevision: int,
+  storeGeneration: str,
+  approval: z.object({ approvalId: str, approvedBy: str, approvedAt: str, expiresAt: str, expectedRevision: int, proposalSha256: str, meaning: str }),
+  requiredExternalApprovals: z.array(externalDecisionSchema),
+  outstandingConditions: z.array(conditionSchema),
+  history: z.array(actionHistorySchema),
+  createdAt: str,
+  updatedAt: str,
+});
+
+export const actionSummarySchema = z.object({
+  actionId: str,
+  projectId: str,
+  projectName: nullableStr,
+  clientName: nullableStr,
+  actionType: actionTypeSchema,
+  actionTypeLabel: str,
+  description: str,
+  status: actionStatusSchema,
+  internalOnly: z.literal(true),
+  approvedBy: str,
+  approvedAt: str,
+  updatedAt: str,
+  evidenceCount: int,
+  evidenceSummary: z.array(z.object({ ref: str, label: str, value: evidenceValueSchema, unit: nullableStr })),
+  scenarioStatus: nullableStr,
+  requiredExternalApprovals: z.array(externalDecisionSchema),
+  externalDecisionsPending: int,
+  outstandingConditions: z.array(conditionSchema),
+  historyCount: int,
+  allowedTransitions: z.array(actionStatusSchema),
+});
+
+export const actionListSchema = z.object({
+  scope: str,
+  filters: z.object({ projectId: nullableStr, status: actionStatusSchema.nullable() }),
+  total: int,
+  totalRecorded: int,
+  countsByStatus: z.object({ OPEN: int, IN_PROGRESS: int, COMPLETED: int, CANCELLED: int }),
+  externalDecisionsPending: int,
+  actions: z.array(actionSummarySchema),
+  filterOptions: z.object({ statuses: z.array(actionStatusSchema), projects: z.array(z.object({ projectId: str, projectName: nullableStr })) }),
+  notice: str,
+  actionTypes: z.array(z.object({
+    actionType: actionTypeSchema, label: str, requiredParameters: z.array(str), externalDecision: z.object({ kind: str, code: str }).nullable(),
+  })),
+});
+
+export const actionDetailSchema = z.object({
+  action: recoveryActionSchema,
+  summary: actionSummarySchema,
+  project: z.object({ projectId: str, projectName: str, clientName: str, deadlineAt: str, targetSample: int, fieldworkStage: stageSchema }).nullable(),
+  auditEvents: z.array(z.object({ seq: int, eventId: str, operation: str, eventType: z.enum(["CHANGE", "REPLAY"]), actor: str, occurredAt: str, summary: z.unknown() })),
+  allowedTransitions: z.array(actionStatusSchema),
+  notice: str,
+});
+
+/** What recording an action, or changing its internal status, saved. */
+export const actionSavedSchema = savedSchema.extend({ action: recoveryActionSchema, notice: str });
+
+export type ActionStatus = z.infer<typeof actionStatusSchema>;
+export type ActionType = z.infer<typeof actionTypeSchema>;
+export type ActionProposal = z.infer<typeof actionProposalSchema>;
+export type ActionPreview = z.infer<typeof actionPreviewSchema>;
+export type RecoveryAction = z.infer<typeof recoveryActionSchema>;
+export type ActionSummary = z.infer<typeof actionSummarySchema>;
+export type ActionList = z.infer<typeof actionListSchema>;
+export type ActionDetail = z.infer<typeof actionDetailSchema>;
+export type ActionSaved = z.infer<typeof actionSavedSchema>;
+export type ScenarioDigest = z.infer<typeof scenarioDigestSchema>;

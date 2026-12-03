@@ -10,7 +10,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { demoWorkspaceFingerprint } from "../../scripts/lib/test-env.mjs";
 import type { McpSession } from "../support/mcp-client";
 import {
-  EXAMPLES, RUN, WRITE_METHODS, dataOf, exampleArgs, expectNoSecrets, graft, mcpSession, mintGrant, operate, operateOverMcp, storeState, useGateway,
+  ALL_WRITE_METHODS, EXAMPLES, RUN, dataOf, exampleArgs, expectNoSecrets, graft, mcpSession, mintGrant, operate, operateOverMcp, storeState, useGateway,
   type AnyData,
 } from "./support";
 
@@ -146,7 +146,8 @@ describe("previews (read-only)", () => {
 });
 
 describe("mutations are refused on a read-only instance", () => {
-  it.each(WRITE_METHODS)("%s: refused through the generated client and through MCP, with and without a grant", async (method) => {
+  // Every method of FieldworkOperations, including the two Phase 3 recovery action mutations.
+  it.each(ALL_WRITE_METHODS)("%s: refused through the generated client and through MCP, with and without a grant", async (method) => {
     const before = await storeState();
     const args = exampleArgs(method);
     const refused = { ok: false, error: { code: "WRITES_DISABLED" } };

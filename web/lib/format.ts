@@ -120,4 +120,6 @@ export const OPERATION_LABELS: Record<string, string> = {
   importCsv: "CSV imported",
   recordSoftLaunchReview: "Soft launch decision recorded",
   updateFieldworkStage: "Fieldwork stage recorded",
+  recordRecoveryAction: "Internal recovery action recorded",
+  updateRecoveryActionStatus: "Internal action status changed",
 };

@@ -17,6 +17,14 @@ const { STAGES, INCIDENCE_POLICIES, validateRuleOverrides, RULES } = require('./
 const { isKnownTimezone } = require('./timezones');
 
 const SCHEMA_VERSION = 2;
+/** Internal follow-up records (Phase 3). Tracking records only: none of them changes fieldwork data. */
+const RECOVERY_ACTION_ID_PATTERN = /^RA-\d{4,8}$/;
+const RECOVERY_ACTION_TYPES = Object.freeze([
+  'REQUEST_VENDOR_CAPACITY_CONFIRMATION', 'REQUEST_ADDITIONAL_SAMPLE', 'REQUEST_TARGETED_QUOTA_RECOVERY', 'REQUEST_UPDATED_OBSERVATIONS',
+  'INVESTIGATE_LOW_INCIDENCE', 'INVESTIGATE_LOI_DEVIATION', 'REVIEW_QUALITY_REJECTIONS', 'REQUEST_DEADLINE_EXTENSION',
+  'REQUEST_QUOTA_RELAXATION', 'ESCALATE_DELIVERY_RISK', 'REQUEST_BUDGET_APPROVAL',
+]);
+const RECOVERY_ACTION_STATUSES = Object.freeze(['OPEN', 'IN_PROGRESS', 'COMPLETED', 'CANCELLED']);
 const PROJECT_ID_PATTERN = /^[A-Z]{2,4}-\d{3,6}$/;
 const VENDOR_ID_PATTERN = /^VN-\d{3,6}$/;
 const CELL_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9_-]{0,31}$/;
@@ -782,11 +790,43 @@ function validateDataset(dataset) {
   for (const grant of dataset.usedGrants) {
     if (!isText(grant.jti) || !Number.isFinite(grant.exp)) fail('usedGrants entries need jti and exp');
   }
+
+  // ---- optional since Phase 3: the store generation and recorded internal recovery actions.
+  // A document written before they existed has neither, and stays valid.
+  if (dataset.storeGeneration !== undefined && !isText(dataset.storeGeneration)) fail('storeGeneration must be text when present');
+  if (dataset.recoveryActions !== undefined) {
+    if (!Array.isArray(dataset.recoveryActions)) fail('recoveryActions must be an array when present');
+    else {
+      const actionIds = new Set();
+      const approvalIds = new Set();
+      for (const action of dataset.recoveryActions) {
+        const label = `recovery action ${action && action.actionId}`;
+        if (!action || !isText(action.actionId) || !RECOVERY_ACTION_ID_PATTERN.test(action.actionId)) { fail('a recovery action has no valid actionId'); continue; }
+        if (actionIds.has(action.actionId)) fail(`${label}: duplicate actionId`);
+        actionIds.add(action.actionId);
+        if (!projectsById.has(action.projectId)) fail(`${label}: unknown projectId`);
+        if (!RECOVERY_ACTION_TYPES.includes(action.actionType)) fail(`${label}: unknown actionType`);
+        if (!RECOVERY_ACTION_STATUSES.includes(action.status)) fail(`${label}: unknown status`);
+        if (action.internalOnly !== true) fail(`${label}: internalOnly must be true`);
+        if (!isText(action.description)) fail(`${label}: description is required`);
+        const approval = action.approval;
+        if (!approval || !isText(approval.approvalId) || !isText(approval.approvedBy)) fail(`${label}: approval is incomplete`);
+        else {
+          // One approval records one action, ever: a second record with the same approval is a replay.
+          if (approvalIds.has(approval.approvalId)) fail(`${label}: approval ${approval.approvalId} was used twice`);
+          approvalIds.add(approval.approvalId);
+          tryTime(approval.approvedAt, `${label}.approval.approvedAt`);
+        }
+        if (!Array.isArray(action.history) || action.history.length === 0) fail(`${label}: history is required`);
+      }
+    }
+  }
   return problems;
 }
 
 module.exports = {
   SCHEMA_VERSION, PROJECT_ID_PATTERN, VENDOR_ID_PATTERN, CELL_ID_PATTERN,
+  RECOVERY_ACTION_ID_PATTERN, RECOVERY_ACTION_TYPES, RECOVERY_ACTION_STATUSES,
   QUOTA_KINDS, ENFORCEMENTS, COMMITMENT_STATUSES, REVIEW_DECISIONS, ALLOCATION_STATUSES, SOURCE_KINDS, CPI_BASES, CAPACITY_BASES,
   SNAPSHOT_COUNT_FIELDS, MONOTONIC_FIELDS, VENDOR_COUNT_FIELDS, VENDOR_MONOTONIC_FIELDS, LIMITS,
   FieldReader, looksLikeFormula, isBlank, isValidTimezone,

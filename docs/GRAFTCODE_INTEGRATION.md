@@ -11,11 +11,11 @@ instance for tests.
 |---|---|
 | Gateway | **1.5.1**, native Windows `gg.exe` (x64), local. Banner: `Gateway 1.5.1 / Your code. Every language.` |
 | Embedded runtime | Node.js 22.18 (`HypertubeNodejs2218RuntimeNative.dll`), unpacked to `.graftcode/1.5.1/` on first run |
-| Hosted module | `services/fieldwork/package.json` (`quotapilot-fieldwork` 0.3.2, CommonJS, `main: index.js`), exporting two classes: `FieldworkService` and `FieldworkOperations` |
+| Hosted module | `services/fieldwork/package.json` (`quotapilot-fieldwork` 0.4.0, CommonJS, `main: index.js`), exporting two classes: `FieldworkService` and `FieldworkOperations` |
 | Start command (demo instance) | `gg.exe .\services\fieldwork\package.json --port 80 --httpPort 81 --gatewayName quotapilot-ai` |
 | Start command (test instance) | `gg.exe .\services\fieldwork\package.json --port 8090 --httpPort 8091 --gatewayName quotapilot-ai-test` |
 | Project key | `GC_PROJECT_KEY` in the Gateway process environment only (not on the command line) |
-| Generated client | `@graft/npm-quotapilot-fieldwork@0.3.2`, from the project's `grft.dev` registry |
+| Generated client | `@graft/npm-quotapilot-fieldwork@0.4.0`, from the project's `grft.dev` registry |
 | Graft transport | WebSocket `ws://127.0.0.1:80/ws` (test instance: `ws://127.0.0.1:8090/ws`) |
 | MCP endpoint | `http://127.0.0.1:81/mcp` (test instance: `http://127.0.0.1:8091/mcp`). Streamable HTTP, protocol `2025-06-18`, server `graftcode-gateway` 0.1.0 |
 | MCP tools | **19**, named exactly as the methods: 11 read, 3 preview, 5 write |
@@ -203,7 +203,7 @@ read-only integration phase previews a registration in the real Gateway for `Ame
 Install command, copied from the Gateway log (also served at `http://127.0.0.1:81/npm`):
 
 ```
-npm install --registry https://grft.dev/<registry-id>__graftcode @graft/npm-quotapilot-fieldwork@0.3.2
+npm install --registry https://grft.dev/<registry-id>__graftcode @graft/npm-quotapilot-fieldwork@0.4.0
 ```
 
 `npm run graft:sync` reads that line from `logs/gateway.log`, writes the scoped registry entry
@@ -216,6 +216,18 @@ Gateway restarts.
 About the package: ESM with a CommonJS build, depends on `hypertube-nodejs-sdk` 3.2.1 (public npm),
 exports `GraftConfig`, `FieldworkService` and `FieldworkOperations`. The static methods of both classes
 return `Promise<string>`.
+
+**Version 0.4.0 (Phase 3, 4 December 2026).** Five methods were added, so the minor version was
+raised: `previewRecoveryAction`, `listRecoveryActions` and `getRecoveryAction` on `FieldworkService`;
+`recordRecoveryAction(proposalJson, approvalJson, grant)` and `updateRecoveryActionStatus(payloadJson,
+grant)` on `FieldworkOperations`. Every response's `meta` gained `storeGeneration`, and the service
+health's dataset gained `storeGeneration` and `recoveryActionCount`. No existing signature changed.
+The demo Gateway was stopped and started (its workspace was not reset and holds no saved change) and
+`npm run graft:sync` installed `@graft/npm-quotapilot-fieldwork@0.4.0`. `tools/list` returns **32**
+tools: 21 read, 4 preview, 7 mutation. The AI copilot is offered ten of the read tools and nothing
+else; the allowlist, the three enforcement layers and the copilot's use of this endpoint through the
+OpenAI Agents SDK's MCP client are in [PHASE3_AI_COPILOT.md](PHASE3_AI_COPILOT.md). The two new
+mutations state in their first sentence that they need a signed operator grant, like the other five.
 
 **Version 0.3.2 (Phase 2 targeted review, 4 December 2026).** No signature changed. The simulation
 result gained `outcome.conditions`, new issue codes (`COMMITMENT_OVERDUE`, `DELIVERY_DATE_IN_PAST`,
@@ -289,7 +301,7 @@ Verified with raw HTTP requests (`tests/support/mcp-client.ts`), no SDK and no m
 1. `initialize` → protocol `2025-06-18`, `serverInfo { name: "graftcode-gateway", version: "0.1.0" }`,
    capabilities `{ tools: { listChanged: true } }`, and an `Mcp-Session-Id` response header.
 2. `notifications/initialized` → HTTP 202.
-3. `tools/list` → 27 tools since 0.3.0 (19 in Phase 1), each with the description and input schema derived from the JSDoc.
+3. `tools/list` → 32 tools since 0.4.0 (27 since 0.3.0, 19 in Phase 1), each with the description and input schema derived from the JSDoc.
 4. `tools/call` → `content[0].text` holds a **JSON-encoded string of the method's JSON text**, so it is
    decoded twice.
 5. A backend error (unknown project, refused change) comes back as a normal tool result whose envelope

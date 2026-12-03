@@ -1,7 +1,7 @@
 "use client";
 
 import {
-  Bot, ClipboardPlus, FileUp, FolderKanban, LayoutDashboard, LifeBuoy, Menu, MessagesSquare, Users, X, type LucideIcon,
+  Bot, ClipboardPlus, FileUp, FolderKanban, LayoutDashboard, LifeBuoy, ListTodo, Menu, Users, X, type LucideIcon,
 } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -20,14 +20,11 @@ const ACTIVE: NavItem[] = [
   { label: "Project Monitoring", href: "/projects", icon: FolderKanban, match: (p) => p.startsWith("/projects") && p !== "/projects/new" && !p.endsWith("/recovery") },
   { label: "Vendor Intelligence", href: "/vendors", icon: Users, match: (p) => p.startsWith("/vendors") },
   { label: "Recovery Simulator", href: "/recovery", icon: LifeBuoy, match: (p) => p.startsWith("/recovery") || (p.startsWith("/projects/") && p.endsWith("/recovery")) },
+  // Phase 3: the copilot (investigations and communication drafts) and the internal actions an operator approved from it.
+  { label: "AI Fieldwork Copilot", href: "/copilot", icon: Bot, match: (p) => p.startsWith("/copilot") },
+  { label: "Recovery Actions", href: "/actions", icon: ListTodo, match: (p) => p.startsWith("/actions") },
   { label: "Register Project", href: "/projects/new", icon: ClipboardPlus, match: (p) => p === "/projects/new" },
   { label: "Import Data", href: "/import", icon: FileUp, match: (p) => p.startsWith("/import") },
-];
-
-/** Later-phase modules: shown for orientation, clearly not operational, not links. */
-const PLANNED: NavItem[] = [
-  { label: "AI Fieldwork Copilot", icon: Bot },
-  { label: "Communications", icon: MessagesSquare },
 ];
 
 function Brand() {
@@ -66,18 +63,6 @@ function NavList({ onNavigate }: { onNavigate?: () => void }) {
           );
         })}
       </ul>
-      <div>
-        <p className="px-3 text-[11px] font-semibold uppercase tracking-wider text-slate-400">Planned modules</p>
-        <ul className="mt-2 flex flex-col gap-1">
-          {PLANNED.map((item) => (
-            <li key={item.label} className="flex items-center gap-3 rounded-lg px-3 py-2 text-sm text-slate-400">
-              <item.icon aria-hidden className="size-4" />
-              <span className="flex-1">{item.label}</span>
-              <span className="rounded border border-slate-500 px-1.5 py-px text-[10px] font-medium uppercase tracking-wide text-slate-300">Planned</span>
-            </li>
-          ))}
-        </ul>
-      </div>
     </nav>
   );
 }
@@ -89,7 +74,7 @@ export function Sidebar() {
       <div className="px-1"><Brand /></div>
       <NavList />
       <p className="mt-auto px-3 text-[11px] leading-relaxed text-slate-400">
-        Phase 2 · synthetic data. QuotaPilot monitors surveys that are already in fieldwork; it does not create or launch surveys.
+        Phase 3 · synthetic data. QuotaPilot monitors surveys that are already in fieldwork; it does not create or launch surveys, and its copilot sends and changes nothing.
       </p>
     </aside>
   );

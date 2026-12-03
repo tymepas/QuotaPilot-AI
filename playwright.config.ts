@@ -14,6 +14,8 @@ import { defineConfig, devices } from "@playwright/test";
 //   mobile        Pixel 7 viewport: responsive checks
 //   gateway-down  a second app instance on :3101 pointed at a closed port, for the failure state
 // Phase "writes" (only behind the verified network gate; Gateway with changes ON)
+//   copilot-actions  investigation, review, reject, confirm, track and update an internal recovery
+//                    action; tampered, expired and stale approvals (runs first)
 //   changes       registration, snapshot, CSV import, soft launch decision, stage change
 // Phase "persistence" (Gateway restarted on the same store)
 //   persistence   what was saved is still shown
@@ -46,11 +48,14 @@ export default defineConfig({
     navigationTimeout: 20_000,
   },
   projects: [
-    { name: "desktop", testMatch: /(dashboard|project-detail|states|access|change-previews|analytics|recovery)\.spec\.ts/, use: desktop },
+    { name: "desktop", testMatch: /(dashboard|project-detail|states|access|change-previews|analytics|recovery|copilot)\.spec\.ts/, use: desktop },
     { name: "mobile", testMatch: /mobile\.spec\.ts/, use: { ...devices["Pixel 7"], channel: "msedge" } },
     { name: "gateway-down", testMatch: /gateway-down\.spec\.ts/, use: { ...desktop, baseURL: `http://127.0.0.1:${DOWN_PORT}` } },
     // These two change or depend on saved data, so each runs its tests in order, in one worker.
-    { name: "changes", testMatch: /changes\.spec\.ts/, use: desktop, fullyParallel: false },
+    // Phase 3: recording operator-approved recovery actions. First in the writes phase, on the freshly reset store.
+    { name: "copilot-actions", testMatch: /copilot-actions\.spec\.ts/, use: desktop, fullyParallel: false },
+    // "changes" waits for "copilot-actions": both write to the one test store and must not overlap.
+    { name: "changes", testMatch: /[\\/]changes\.spec\.ts/, use: desktop, fullyParallel: false, dependencies: ["copilot-actions"] },
     { name: "persistence", testMatch: /persistence\.spec\.ts/, use: desktop, fullyParallel: false },
   ],
   webServer: [

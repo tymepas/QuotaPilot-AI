@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Note, TableWrap, td, th } from "@/components/analytics/common";
 import { StageBadge } from "@/components/status";
+import { CopilotLink } from "@/components/copilot/CopilotLink";
 import { Card, CardHeader, EmptyState, ErrorPanel, PageHeader } from "@/components/ui";
 import { formatCount, formatDateTime, formatMoney, formatPct } from "@/lib/format";
 import { toErrorView } from "@/lib/server/errors";
@@ -17,7 +18,9 @@ export default async function VendorOverviewPage() {
     <PageHeader
       title="Vendor Intelligence"
       description="Each vendor across the projects it supplies. Totals add each project's latest observation only; rates are pooled from counts, never averaged. Audiences differ between projects, so this is context for follow-up, not a vendor score."
-    />
+    >
+      <CopilotLink guide="portfolio-vendors" label="Ask the copilot which projects need vendor follow-up" />
+    </PageHeader>
   );
   let data;
   try {

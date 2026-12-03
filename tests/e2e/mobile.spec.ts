@@ -30,7 +30,9 @@ test.describe("Mobile layout", () => {
 
     const menu = page.getByTestId("mobile-menu");
     await expect(menu).toBeVisible();
-    await expect(menu.getByText("Planned modules")).toBeVisible();
+    // Every module is a live link since Phase 3, including the copilot and its recorded actions.
+    await expect(menu.getByRole("link", { name: "AI Fieldwork Copilot" })).toBeVisible();
+    await expect(menu.getByRole("link", { name: "Recovery Actions" })).toBeVisible();
     await expectNoHorizontalOverflow(page);
     await page.screenshot({ path: screenshotPath("mobile-navigation") });
 
@@ -96,5 +98,34 @@ test.describe("Mobile layout", () => {
     await expect(page.getByTestId("simulation-result")).toHaveAttribute("data-outcome", "FEASIBLE_IF_APPROVED");
     await expectNoHorizontalOverflow(page);
     await page.screenshot({ path: screenshotPath("mobile-recovery-simulator"), fullPage: true });
+  });
+
+  test("the copilot is usable on a phone: ask, read the evidence, edit a draft", async ({ page }) => {
+    await page.goto("/projects/QP-2602");
+    await page.getByTestId("copilot-entry").click();
+    await expect(page.getByTestId("copilot-project")).toHaveValue("QP-2602");
+    await expect(page.getByTestId("copilot-question")).toHaveValue("Why is this project at risk?");
+    await expectNoHorizontalOverflow(page);
+    await page.getByTestId("copilot-run").click();
+    const investigation = page.getByTestId("investigation");
+    await expect(investigation).toHaveAttribute("data-status", "COMPLETED", { timeout: 30_000 });
+    await expect(investigation).toHaveAttribute("data-mode", "mock");
+    await expect(page.getByTestId("copilot-finding").first()).toContainText("Net valid completes are 475 of 800");
+    await expect(page.locator('[data-testid="recovery-option"][data-candidate="DEADLINE_EXTENSION"]').getByTestId("option-condition")).toHaveCount(2);
+    // Wide tables scroll inside their own box; the page itself never scrolls sideways.
+    await expect(page.getByTestId("tool-event")).toHaveCount(9);
+    await expectNoHorizontalOverflow(page);
+    const draft = page.locator('[data-testid="draft"][data-kind="CLIENT_STATUS_UPDATE"]');
+    await draft.getByTestId("draft-body").fill("Edited on a phone.");
+    await expect(draft).toHaveAttribute("data-edited", "true");
+    // Proposals are listed; this read-only instance says why none can be recorded.
+    await expect(page.getByTestId("proposal")).toHaveCount(3);
+    await expect(page.getByTestId("proposal-unavailable").first()).toContainText("running read-only");
+    await expectNoHorizontalOverflow(page);
+    await page.screenshot({ path: screenshotPath("mobile-copilot"), fullPage: true });
+
+    await page.goto("/actions");
+    await expect(page.getByTestId("actions-page")).toBeVisible();
+    await expectNoHorizontalOverflow(page);
   });
 });

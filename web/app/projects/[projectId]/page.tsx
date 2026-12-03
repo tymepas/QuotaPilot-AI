@@ -4,6 +4,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { recordReviewAction, updateStageAction } from "@/app/actions";
 import { DirectForm } from "@/components/ChangeFlow";
+import { CopilotLink } from "@/components/copilot/CopilotLink";
 import { DeliveryTrendChart } from "@/components/DeliveryTrendChart";
 import { Field, SelectField, inputClass, primaryButton, secondaryButton } from "@/components/forms";
 import { AuditTrailList, SnapshotHistory } from "@/components/project/History";
@@ -133,6 +134,7 @@ export default async function ProjectDetailPage({ params }: { params: Promise<{ 
             <Link href="/import" className={`${secondaryButton} px-3 py-1.5 text-xs`}>
               <FileUp aria-hidden className="size-3.5" />Import CSV
             </Link>
+            {!closed ? <CopilotLink projectId={project.projectId} guide="project-risk" label="Investigate with the copilot" /> : null}
           </div>
         </div>
       </PageHeader>

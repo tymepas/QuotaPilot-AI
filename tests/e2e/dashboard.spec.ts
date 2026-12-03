@@ -32,14 +32,15 @@ test.describe("Command Centre", () => {
     // Phase 2 modules are live links.
     await expect(nav.getByRole("link", { name: "Vendor Intelligence" })).toHaveAttribute("href", "/vendors");
     await expect(nav.getByRole("link", { name: "Recovery Simulator" })).toHaveAttribute("href", "/recovery");
-    // Later-phase modules are labelled as planned and are not links.
-    await expect(nav.getByText("AI Fieldwork Copilot")).toBeVisible();
-    await expect(nav.getByRole("link", { name: /AI Fieldwork Copilot|Communications/ })).toHaveCount(0);
+    // Phase 3 modules are live links too; nothing is listed as merely planned any more.
+    await expect(nav.getByRole("link", { name: "AI Fieldwork Copilot" })).toHaveAttribute("href", "/copilot");
+    await expect(nav.getByRole("link", { name: "Recovery Actions" })).toHaveAttribute("href", "/actions");
+    await expect(nav.getByText("Planned modules")).toHaveCount(0);
 
     // The status indicator reports a real Graft call and a real MCP tools/list.
     const status = page.getByTestId("connection-status");
     await expect(status).toHaveAttribute("data-state", "connected");
-    await expect(status).toContainText("Graft + MCP (27 tools)");
+    await expect(status).toContainText("Graft + MCP (32 tools)");
     await expect(page.getByText("Synthetic demonstration data")).toBeVisible();
   });
 
