@@ -15,7 +15,7 @@ const STATUS_STYLE: Record<string, string> = {
   UNKNOWN: "bg-slate-100 text-slate-700 ring-slate-300",
   DECLINED: "bg-red-50 text-red-800 ring-red-200",
 };
-const TIMING: Record<string, string> = { BEFORE_DEADLINE: "Before the deadline", AFTER_DEADLINE: "After the deadline", NOT_STATED: "Not stated" };
+const TIMING: Record<string, string> = { BEFORE_DEADLINE: "Before the deadline", AFTER_DEADLINE: "After the deadline", OVERDUE: "Overdue: reconfirm", NOT_STATED: "Not stated" };
 
 export default async function VendorsPage({ params }: { params: Promise<{ projectId: string }> }) {
   const { projectId } = await params;

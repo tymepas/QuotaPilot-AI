@@ -1,8 +1,8 @@
 # Development progress
 
-Last updated: 3 December 2026 (Phase 1 merged into `main`; Phase 2 provisionally accepted, corrected
-for the acceptance decisions, verified, committed and pushed on `feature/phase-2-analytics-recovery`;
-not merged).
+Last updated: 4 December 2026 (Phase 1 merged into `main`; Phase 2 accepted subject to a targeted
+recovery-engine review, corrected, verified, committed and pushed on
+`feature/phase-2-analytics-recovery`; pull request 2 open, not merged).
 
 States used here, each a separate fact:
 
@@ -56,7 +56,8 @@ fixtures and contracts: [PHASE2_ANALYTICS.md](PHASE2_ANALYTICS.md).
 | Recovery engine: strict scenario input, evidence tiers, capacity/timing/overlap/incrementality checks, cost by declared CPI basis, budget, approvals, candidates | Yes | Yes | `recovery.test.js` (28), `analytics.test.ts`, `tests/e2e/recovery.spec.ts` |
 | Optional `cpiBasis` on allocations and commitments (CSV column `cpi_basis`) | Yes | Yes | `ingest.test.js`, `csv.test.js`, `model.test.js` |
 | Acceptance corrections: commitment `capacityBasis` (confirmation and incrementality separate), `FEASIBLE_PENDING_BUDGET`, forecast `deliveryOutlook` with mandatory quota risk, verified date range for time zones | Yes | Yes | `recovery.test.js` ("capacity basis", "feasibility is never claimed"), `analytics.test.js`, `tzrules.test.js`, `recovery.spec.ts`, `analytics.spec.ts` |
-| Contract `0.3.1` (0.3.0 added the methods): 8 read-only methods, 27 MCP tools, generated client synchronised | Yes | Yes | `gateway.test.ts`, `analytics.test.ts` (Graft == MCP == engine for every project) |
+| Targeted review (4 December 2026): overlapping quota commitments, overdue commitments, expired deadlines, explicit `outcome.conditions` | Yes | Yes | `recovery.test.js` ("targeted review" blocks), `analytics.test.js`, `recovery.spec.ts` |
+| Contract `0.3.2` (0.3.0 added the methods): 8 read-only methods, 27 MCP tools, generated client synchronised | Yes | Yes | `gateway.test.ts`, `analytics.test.ts` (Graft == MCP == engine for every project) |
 | Web: project tabs (overview + forecast, performance, quotas, vendors, quality and history, recovery), `/vendors`, `/recovery`, filterable `/projects` with phone cards | Yes | Yes | `analytics.spec.ts`, `recovery.spec.ts`, `mobile.spec.ts`, `gateway-down.spec.ts` |
 | Simulation never changes data, consumes no grant, appends no audit event | Yes | Yes | `operations.test.js` (store byte-identical), `analytics.test.ts` (test store hash), `writes/changes.test.ts` (grant minted before simulations still saves after), `recovery.spec.ts` |
 
@@ -67,17 +68,32 @@ fixtures and contracts: [PHASE2_ANALYTICS.md](PHASE2_ANALYTICS.md).
 | Step | Result |
 |---|---|
 | Lint, type-check, production build | Passed |
-| Unit tests | **1,104 passed** in 21 files (Phase 1: 1,006 in 18) |
+| Unit tests | **1,113 passed** in 21 files (Phase 1: 1,006 in 18) |
 | Integration, real test Gateway | **98 passed**: read-only 61, writes 32, persistence 5 (Phase 1: 81) |
 | Playwright (Microsoft Edge) | **97 passed**: read-only 82 (desktop, mobile, Gateway-down), writes 13, persistence 2 (Phase 1: 68) |
-| Total | **1,299 passed** (Phase 1: 1,155; first Phase 2 run before the acceptance corrections: 1,280) |
+| Total | **1,308 passed** (Phase 1: 1,155; Phase 2 commit `43602d5`: 1,299) |
 | Secret scan | Passed |
 | Demo workspace | Unchanged (fingerprint identical before and after) |
 
 Screenshots: `test-results/screenshots/phase2-*.png` and `mobile-recovery-simulator.png`; reports
-`playwright-report/`, `logs/evidence/verify-summary.json`, `logs/verify-phase2-final.log` (all
-git-ignored). One intermediate run after the corrections ended `VERIFY FAILED` on lint alone (three
-unused variables left by a refactor); they were removed and the complete verification was run again.
+`playwright-report/`, `logs/evidence/verify-summary.json`, `logs/verify-phase2-review.log` (all
+git-ignored). Two intermediate runs did not pass and were not reported as passing: after the
+acceptance corrections, lint alone failed (three unused variables left by a refactor); after the
+targeted review, one new Playwright test failed because it read the monitoring table before the
+filtered page had rendered (a race in the test, fixed by waiting for the rendered rows; the same
+pattern in the sort test was fixed too). Each time the complete verification was run again.
+
+### Targeted review (4 December 2026)
+
+| Finding | Correction |
+|---|---|
+| One vendor's confirmed commitments for cells of different (overlapping) quota groups, several commitments for one cell, or several project-level commitments were summed, as if distinct IDs meant distinct respondents | Capacity is additive only across vendors and across cells of one mutually exclusive group. Otherwise the confirmed figure counts the largest additive set and the conditional figure counts all, on a stated non-overlap assumption (`OVERLAP_UNCERTAIN`). When one vendor's confirmed capacity is needed in cells of two groups, joint quota coverage is conditional (`QUOTA_CAPACITY_OVERLAP`, condition `NON_OVERLAP_EVIDENCE`) |
+| A commitment whose promised date had passed still counted as confirmed future delivery | `COMMITMENT_OVERDUE`: not counted, needs reconfirmation with a future date; distinct from `DELIVERY_AFTER_DEADLINE`; vendor timing `OVERDUE` |
+| After an expired deadline a request without a date was still counted as future delivery | No further delivery is counted without a hypothetical extension (`NO_TIME_BEFORE_DEADLINE`); a request dated in the past is refused as future delivery (`DELIVERY_DATE_IN_PAST`) |
+| A plan needing a hypothetical extension and an unconfirmed budget read as "feasible only if approved" | `outcome.conditions` lists every outstanding condition; QP-2602's extension plan shows CLIENT_APPROVAL **and** BUDGET_CONFIRMATION, labelled "Feasible only with client approval and budget confirmation" |
+
+Contract raised to 0.3.2 and the client synchronised; the demo Gateway was restarted without resetting
+its workspace (still revision 0).
 
 ### Defects found and fixed during Phase 2
 

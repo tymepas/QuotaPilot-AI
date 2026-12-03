@@ -1,7 +1,7 @@
 import { FlaskConical, Play, RotateCcw } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
-import { capacityBasisLabel, CellStatusBadge, Note, OutcomeBadge, TableWrap, td, th } from "@/components/analytics/common";
+import { capacityBasisLabel, CellStatusBadge, Note, OutcomeBadge, OutcomeConditions, TableWrap, td, th } from "@/components/analytics/common";
 import { loadProject, ProjectFailure, ProjectFrame } from "@/components/analytics/ProjectFrame";
 import { inputClass, primaryButton, secondaryButton } from "@/components/forms";
 import { Card, CardHeader, ErrorPanel } from "@/components/ui";
@@ -80,9 +80,10 @@ function SimulationResult({ sim }: { sim: Simulation }) {
       <CardHeader title="Simulation result" description={<span data-testid="simulation-notice" className="font-semibold text-navy-900">{sim.notice}</span>} />
       <div className="flex flex-col gap-5 p-5">
         <div className="flex flex-wrap items-center gap-3">
-          <OutcomeBadge status={sim.outcome.status} large />
+          <OutcomeBadge status={sim.outcome.status} conditions={sim.outcome.conditions} large />
           {sim.outcome.status === "CONSTRAINT_VIOLATION" ? <span className="text-xs text-slate-600">Delivery on counted amounts: <OutcomeBadge status={sim.outcome.delivery as Simulation["outcome"]["status"]} /></span> : null}
         </div>
+        <OutcomeConditions conditions={sim.outcome.conditions} />
         {sim.outcome.reasons.length > 0 ? <ul data-testid="outcome-reasons" className="list-disc pl-5 text-sm text-slate-700">{sim.outcome.reasons.map((r) => <li key={r}>{r}</li>)}</ul> : null}
 
         <div className="grid grid-cols-1 gap-5 xl:grid-cols-2">
@@ -350,8 +351,9 @@ export default async function RecoveryPage({ params, searchParams }: { params: P
                 <li key={c.candidateId} data-testid={`candidate-${c.candidateId}`} data-outcome={c.result.outcome.status} className="flex flex-col gap-2 rounded-lg border border-slate-200 p-4">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <h3 className="text-sm font-semibold text-navy-900">{c.title}</h3>
-                    <OutcomeBadge status={c.result.outcome.status} />
+                    <OutcomeBadge status={c.result.outcome.status} conditions={c.result.outcome.conditions} />
                   </div>
+                  {c.result.outcome.conditions.length > 0 ? <p data-testid={`candidate-conditions-${c.candidateId}`} className="text-xs font-medium text-amber-900">Needs: {c.result.outcome.conditions.map((x) => x.code.toLowerCase().replaceAll("_", " ")).join(" + ")}</p> : null}
                   <p className="text-xs text-slate-600">{c.description}</p>
                   <dl className="grid grid-cols-3 gap-2 text-xs">
                     <div><dt className="text-slate-500">Projected (confirmed)</dt><dd className="font-semibold text-navy-900">{formatCount(c.result.aggregate.scenarioProjectedNetConfirmed)}</dd></div>

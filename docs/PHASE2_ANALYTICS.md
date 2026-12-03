@@ -31,9 +31,9 @@ web app renders the results; it does not recalculate them. All data is synthetic
 <a id="backend-contracts"></a>
 ## 1. Backend contracts (GraftCode)
 
-Eight read-only methods were added to `FieldworkService` (backend and generated client `0.3.1`;
+Eight read-only methods were added to `FieldworkService` (backend and generated client `0.3.2`;
 0.3.0 introduced them, 0.3.1 added the capacity basis, the budget-pending outcome and the delivery
-outlook). The
+outlook, 0.3.2 the overlap and timing constraints and `outcome.conditions`). The
 Gateway publishes them as native MCP tools: **27 tools** in total (19 from Phase 1 + 8). None takes a
 grant; none changes data. Each first JSDoc sentence ends with "(read-only)."
 
@@ -240,21 +240,45 @@ already projects:
 | `INCLUDED_IN_BASELINE` | Already part of normal delivery (for example a vendor confirming it will finish its remaining allocation) | Never added, whatever its status: `CAPACITY_ALREADY_IN_BASELINE` (information) explains why, so it is not counted twice |
 | `UNKNOWN`, or not declared | Relationship to the baseline unknown | Conditional figure only, as the explicit assumption `INCREMENTALITY_UNKNOWN`; never the confirmed figure |
 
-**Evidence tiers**: CONFIRMED (confirmed status, `INCREMENTAL`, stated amount, delivery date by the
-scenario deadline), CONDITIONAL (unconfirmed incremental, confirmed without a date, incrementality
-unknown, any request), NOT_COUNTED (declined, unknown capacity, already in the baseline, delivery
-after the scenario deadline). A request above recorded capacity counts only the recorded amount and
+**Evidence tiers**: CONFIRMED (confirmed status, `INCREMENTAL`, stated amount, a future delivery date
+by the scenario deadline), CONDITIONAL (unconfirmed incremental, confirmed without a date,
+incrementality unknown, any request), NOT_COUNTED (declined, unknown capacity, already in the
+baseline, overdue, delivery after the scenario deadline, or no time left before it).
+
+**Timing.** A commitment whose promised date is at or before the reference time is `OVERDUE`
+(`COMMITMENT_OVERDUE`): it is not future capacity, because it may already be in the observed counts
+or may not come, and it needs reconfirmation with a new future date. This is distinct from
+`DELIVERY_AFTER_DEADLINE` (promised after the scenario deadline). A scenario request dated in the past
+is not counted either (`DELIVERY_DATE_IN_PAST`). When the scenario deadline is not after the
+reference time (an expired deadline without a hypothetical extension), no further delivery of any kind
+is counted (`NO_TIME_BEFORE_DEADLINE`) and the baseline is the current net valid figure.
+
+**Overlap.** Capacity is additive only where distinct respondents are established: across different
+vendors (each complete comes from one vendor), and across different cells of one mutually exclusive
+quota group. A unique commitment ID does not establish distinct capacity. Within one vendor,
+project-level capacity, several project-level commitments, several commitments for the same cell,
+cells of different (overlapping) quota groups and cells of a group not declared mutually exclusive
+may describe the same respondents. The confirmed figure then counts only the largest set known to be
+additive; the conditional figure counts everything on the explicitly stated assumption that nothing
+overlaps (`OVERLAP_UNCERTAIN`). For a cell, one vendor's several commitments count as its largest one.
+Each cell keeps its own evidence, but when one vendor's confirmed capacity is needed in cells of two
+or more groups, joint coverage is not established: the quota status becomes conditional
+(`QUOTA_CAPACITY_OVERLAP`) and the outcome lists `NON_OVERLAP_EVIDENCE`. No optimisation solver is
+used. A request above recorded capacity counts only the recorded amount and
 is a `CAPACITY_EXCEEDED` violation.
 
 **Formulas**:
 
 ```
 baseline(D)          = floor(net + exactPace × days to scenario deadline D), ≥ 0   (Phase 1 projection)
-confirmed additional = Σ counted CONFIRMED (confirmed AND incremental) completes; for a vendor with both project- and cell-level
-                       capacity in the scenario, max(project part, cell part) (overlap not assumed away)
+confirmed additional = Σ over vendors of the vendor's largest additive set of counted CONFIRMED
+                       (confirmed AND incremental) completes: max(largest project-level commitment,
+                       for each quota group: Σ over its cells of the largest commitment per cell if the
+                       group is mutually exclusive, else the largest single cell commitment)
 conditional additional = Σ all counted completes
 scenario (confirmed) = baseline + confirmed additional;  scenario (conditional) = baseline + conditional
-cell(D)              = floor(cell valid + cell pace × days) + cell-level counted capacity only
+cell(D)              = floor(cell valid + cell pace × days) + cell-level capacity only
+                       (confirmed: Σ over vendors of each vendor's largest commitment for the cell)
 cost (VALID_COMPLETE)= completes × CPI
 cost (GROSS_COMPLETE)= ceil(completes / (1 − r)) × CPI, r = the vendor's observed rejection rate on
                        this project (stated as an assumption); unknown when r is not observed
@@ -277,6 +301,13 @@ delivery after deadline, over budget, budget currency mismatch), NOT_APPLICABLE 
 A relaxation never changes the project target, and the result also states whether the relaxed cell
 would meet its **current** target.
 
+**Conditions** (`outcome.conditions`) list every condition still outstanding before a plan could be
+called feasible, together: `CLIENT_APPROVAL` (hypothetical extension or relaxation),
+`BUDGET_CONFIRMATION` (cost unknown or no sufficient budget given), `CAPACITY_CONFIRMATION`
+(unconfirmed or not-known-incremental capacity) and `NON_OVERLAP_EVIDENCE`. The UI lists them all and
+labels a plan needing both client approval and budget confirmation "Feasible only with client approval
+and budget confirmation", so client approval alone never reads as sufficient.
+
 **Cost and budget**: KNOWN, PARTIAL (known subtotal is a lower bound), UNKNOWN, MIXED_CURRENCY (not
 added) or NONE. Budget: NOT_PROVIDED (unknown, not unlimited), WITHIN_BUDGET, OVER_BUDGET (also when
 the known part alone exceeds it), NOT_ASSESSABLE. Approvals listed: CLIENT (extension, relaxation),
@@ -296,8 +327,9 @@ when none of them closes the gap.
 short, EUR 492.00. Adding CM-2602-02 (unconfirmed, +80, EUR 4.60 per gross complete; SampleHarbor's
 observed rejection rate 3.9% → 84 gross) → 769 conditional, 31 short, EUR 878.40 in total: INFEASIBLE.
 CM-2602-01 plus a hypothetical 72-hour extension → baseline 475 + 40.33 × 5.33 = 690, + 120 = 810:
-FEASIBLE_IF_APPROVED (client approval of the extension, commercial approval of EUR 492.00; no budget
-was given, which the result states). Both commitments are recorded as `INCREMENTAL`; QP-2602 has no
+FEASIBLE_IF_APPROVED with conditions CLIENT_APPROVAL **and** BUDGET_CONFIRMATION (EUR 492.00 with no
+budget given), shown as "Feasible only with client approval and budget confirmation". With an
+available budget of EUR 600 only CLIENT_APPROVAL remains. Both commitments are recorded as `INCREMENTAL`; QP-2602 has no
 hard quotas, so the aggregate result is the whole result. Reviewed against the severity policy: no
 scenario here is labelled fully feasible, because each relies on unconfirmed capacity, a
 hypothetical extension or an unconfirmed budget.
@@ -370,6 +402,11 @@ Requirements recorded at Phase 2 acceptance (3 December 2026). Not implemented i
 - Time-zone rules cover 165 listed zones for 2025-2028 only (see below).
 - The demo dataset keeps the identifier `quotapilot-synthetic-phase1`; its contents are the Phase 2 seed.
 - Recovery simulation is per project; there is no portfolio-level capacity allocation.
+- Overlap handling is conservative: without a way to record that commitments are distinct
+  respondents, a vendor's overlapping commitments are never added in the confirmed figure, which can
+  understate genuinely separate capacity. Different vendors are treated as additive.
+- An overdue commitment is never counted, even if the vendor still intends to deliver: it has to be
+  reconfirmed with a new date first.
 
 <a id="decisions"></a>
 ## 14. Approved business decisions (3 December 2026)

@@ -52,6 +52,18 @@ test.describe("Recovery simulator", () => {
     await expect(page.getByTestId("approvals").locator('[data-code="DEADLINE_EXTENSION"]')).toContainText("Client approval to extend the fieldwork deadline by 72 hours");
     await expect(page.getByTestId("sim-deadline")).toContainText("(hypothetical)");
     await expect(page.getByTestId("sim-cost-total")).toHaveText("EUR 492.00");
+    // Client approval alone does not make it feasible: budget confirmation is outstanding too, and both are shown.
+    await expect(page.getByTestId("simulation-result").getByTestId("outcome-badge").first()).toHaveText("Feasible only with client approval and budget confirmation");
+    const conditions = page.getByTestId("outcome-conditions");
+    await expect(conditions).toContainText("All 2 conditions must be met; none is enough on its own");
+    await expect(conditions.locator('[data-code="CLIENT_APPROVAL"]')).toBeVisible();
+    await expect(conditions.locator('[data-code="BUDGET_CONFIRMATION"]')).toContainText("EUR 492");
+    await expect(page.getByTestId("candidate-conditions-DEADLINE_EXTENSION")).toHaveText("Needs: client approval + budget confirmation");
+    // With a sufficient budget only client approval remains.
+    await page.getByLabel("Available budget").fill("600");
+    await run(page);
+    await expect(page.getByTestId("outcome-conditions").locator("li")).toHaveCount(1);
+    await expect(page.getByTestId("simulation-result").getByTestId("outcome-badge").first()).toHaveText("Feasible only if approved");
   });
 
   test("feasible within recorded assumptions: a confirmed incremental cell commitment closes the hard-cell gap, and only a stated budget makes it fully feasible", async ({ page }) => {

@@ -52,6 +52,8 @@ test.describe("Project monitoring: filters, search and sorting", () => {
     await page.getByTestId("filter-market").selectOption("United States");
     await page.getByTestId("apply-filters").click();
     await expect(page).toHaveURL(/market=United\+States/);
+    // Wait for the new page's rows before reading them: the URL changes before the document does.
+    await expect(rows(page)).toHaveCount(2);
     expect(await ids(page)).toEqual(["QP-2605", "QP-2603"]);
     await expect(page.getByTestId("scope-projects")).toHaveText("2");
     await expect(page.getByTestId("scope-target")).toHaveText("1,000");
@@ -84,8 +86,11 @@ test.describe("Project monitoring: filters, search and sorting", () => {
     expect(await ids(page)).toEqual(FIXTURE.priorityOrder);
     await page.getByTestId("sort-projectedShortfall").click();
     await expect(page).toHaveURL(/sort=projectedShortfall&direction=ASC/);
+    // The re-rendered header now offers the opposite direction; wait for it before clicking again.
+    await expect(page.getByTestId("sort-projectedShortfall")).toHaveAttribute("href", /direction=DESC/);
     await page.getByTestId("sort-projectedShortfall").click();
     await expect(page).toHaveURL(/direction=DESC/);
+    await expect(rows(page).first()).toHaveAttribute("data-testid", "monitor-row-QP-2602");
     const order = await ids(page);
     expect(order[0]).toBe("QP-2602");
     await expect(page.getByTestId("monitor-row-QP-2602").getByTestId("monitor-shortfall")).toHaveText("231");

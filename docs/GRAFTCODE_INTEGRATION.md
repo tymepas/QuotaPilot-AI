@@ -11,11 +11,11 @@ instance for tests.
 |---|---|
 | Gateway | **1.5.1**, native Windows `gg.exe` (x64), local. Banner: `Gateway 1.5.1 / Your code. Every language.` |
 | Embedded runtime | Node.js 22.18 (`HypertubeNodejs2218RuntimeNative.dll`), unpacked to `.graftcode/1.5.1/` on first run |
-| Hosted module | `services/fieldwork/package.json` (`quotapilot-fieldwork` 0.3.1, CommonJS, `main: index.js`), exporting two classes: `FieldworkService` and `FieldworkOperations` |
+| Hosted module | `services/fieldwork/package.json` (`quotapilot-fieldwork` 0.3.2, CommonJS, `main: index.js`), exporting two classes: `FieldworkService` and `FieldworkOperations` |
 | Start command (demo instance) | `gg.exe .\services\fieldwork\package.json --port 80 --httpPort 81 --gatewayName quotapilot-ai` |
 | Start command (test instance) | `gg.exe .\services\fieldwork\package.json --port 8090 --httpPort 8091 --gatewayName quotapilot-ai-test` |
 | Project key | `GC_PROJECT_KEY` in the Gateway process environment only (not on the command line) |
-| Generated client | `@graft/npm-quotapilot-fieldwork@0.3.1`, from the project's `grft.dev` registry |
+| Generated client | `@graft/npm-quotapilot-fieldwork@0.3.2`, from the project's `grft.dev` registry |
 | Graft transport | WebSocket `ws://127.0.0.1:80/ws` (test instance: `ws://127.0.0.1:8090/ws`) |
 | MCP endpoint | `http://127.0.0.1:81/mcp` (test instance: `http://127.0.0.1:8091/mcp`). Streamable HTTP, protocol `2025-06-18`, server `graftcode-gateway` 0.1.0 |
 | MCP tools | **19**, named exactly as the methods: 11 read, 3 preview, 5 write |
@@ -203,7 +203,7 @@ read-only integration phase previews a registration in the real Gateway for `Ame
 Install command, copied from the Gateway log (also served at `http://127.0.0.1:81/npm`):
 
 ```
-npm install --registry https://grft.dev/<registry-id>__graftcode @graft/npm-quotapilot-fieldwork@0.3.1
+npm install --registry https://grft.dev/<registry-id>__graftcode @graft/npm-quotapilot-fieldwork@0.3.2
 ```
 
 `npm run graft:sync` reads that line from `logs/gateway.log`, writes the scoped registry entry
@@ -216,6 +216,12 @@ Gateway restarts.
 About the package: ESM with a CommonJS build, depends on `hypertube-nodejs-sdk` 3.2.1 (public npm),
 exports `GraftConfig`, `FieldworkService` and `FieldworkOperations`. The static methods of both classes
 return `Promise<string>`.
+
+**Version 0.3.2 (Phase 2 targeted review, 4 December 2026).** No signature changed. The simulation
+result gained `outcome.conditions`, new issue codes (`COMMITMENT_OVERDUE`, `DELIVERY_DATE_IN_PAST`,
+`NO_TIME_BEFORE_DEADLINE`, `QUOTA_CAPACITY_OVERLAP`) and the vendor view an `OVERDUE` commitment timing,
+so the version was raised, the demo Gateway restarted (its workspace was not reset) and
+`npm run graft:sync` installed `@graft/npm-quotapilot-fieldwork@0.3.2`. `tools/list` still returns 27 tools.
 
 **Version 0.3.1 (Phase 2 acceptance corrections, 3 December 2026).** No signature changed. The
 simulation's published return description gained `FEASIBLE_PENDING_BUDGET`, and commitments gained

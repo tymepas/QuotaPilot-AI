@@ -1,6 +1,6 @@
 {
   "name": "quotapilot-fieldwork",
-  "version": "0.3.1",
+  "version": "0.3.2",
   "description": "QuotaPilot AI fieldwork backend: plain JavaScript classes whose public static methods are hosted by GraftCode Gateway (generated Graft calls and native MCP tools)",
   "main": "index.js",
   "type": "commonjs",

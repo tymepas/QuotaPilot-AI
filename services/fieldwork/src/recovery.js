@@ -237,7 +237,13 @@ function simulate(dataset, scenario, nowMs) {
         if (requested > amount) {
           issue('CAPACITY_EXCEEDED', 'CRITICAL', `${requested} completes requested from ${c.commitmentId} (${vendorName}), which records ${amount}. Only ${amount} are counted; ${requested - amount} exceed the recorded capacity.`, { commitmentId: c.commitmentId, requested, recordedCapacity: amount, excess: requested - amount });
         }
-        if (!known(c.deliverBy)) {
+        if (known(c.deliverBy) && at(c.deliverBy) <= nowMs) {
+          // Overdue: the promised date has passed. It may already be in the observed counts, or may
+          // not come at all, so it is not future capacity until it is reconfirmed with a new date.
+          issue('COMMITMENT_OVERDUE', 'WATCH', `${c.commitmentId} (${vendorName}) promised delivery by ${c.deliverBy}, before the reference time ${toIso(nowMs)}. Overdue capacity is not counted as future delivery: it may already be in the observed counts, or may not come. Reconfirm it with a new delivery date.`, { commitmentId: c.commitmentId, deliverBy: c.deliverBy, referenceTime: toIso(nowMs) });
+          tier = 'NOT_COUNTED';
+          counted = 0;
+        } else if (!known(c.deliverBy)) {
           if (tier === 'CONFIRMED') notes.push('Confirmed, but no delivery date is stated: counted as conditional.');
           tier = 'CONDITIONAL';
           uncertainties.push({ code: 'TIMING_NOT_STATED', message: `${c.commitmentId} states no delivery date; it may not arrive before the deadline.` });
@@ -284,7 +290,11 @@ function simulate(dataset, scenario, nowMs) {
       let tier = 'CONDITIONAL';
       let requiresExtension = false;
       const notes = ['Requested in this scenario; not a recorded commitment.'];
-      if (action.deliverBy && at(action.deliverBy) > scenarioDeadlineMs) {
+      if (action.deliverBy && at(action.deliverBy) <= nowMs) {
+        issue('DELIVERY_DATE_IN_PAST', 'WATCH', `The request to ${vendorName} gives a delivery date (${action.deliverBy}) before the reference time. It is not counted as future delivery.`, { actionIndex: action.index, deliverBy: action.deliverBy });
+        tier = 'NOT_COUNTED';
+        counted = 0;
+      } else if (action.deliverBy && at(action.deliverBy) > scenarioDeadlineMs) {
         issue('DELIVERY_AFTER_DEADLINE', 'CRITICAL', `The request to ${vendorName} delivers by ${action.deliverBy}, after the scenario deadline. It is not counted.`, { actionIndex: action.index });
         tier = 'NOT_COUNTED';
         counted = 0;
@@ -323,7 +333,48 @@ function simulate(dataset, scenario, nowMs) {
     }
   }
 
-  // Overlap: project-level and cell-level capacity of one vendor are not automatically additive.
+  // No time left before the scenario deadline: nothing further can be delivered without a hypothetical extension.
+  if (remainingMs <= 0 && !ctx.closed) {
+    const lost = contributions.filter((c) => c.counted > 0);
+    for (const c of lost) {
+      c.counted = 0;
+      c.tier = 'NOT_COUNTED';
+      c.requiresExtension = false;
+      c.cost = { status: 'NONE', cost: 0, currency: c.cost.currency ?? null, grossCompletesNeeded: null, reason: null };
+      c.notes.push('No time remains before the scenario deadline.');
+    }
+    if (lost.length > 0) {
+      issue('NO_TIME_BEFORE_DEADLINE', 'WATCH', `The scenario deadline (${toIso(scenarioDeadlineMs)}) is not after the reference time (${toIso(nowMs)}), so no further delivery is counted. Only a hypothetical extension could make room for it.`, { scenarioDeadlineAt: toIso(scenarioDeadlineMs), referenceTime: toIso(nowMs) });
+    }
+  }
+
+  // Overlap. Capacity is additive only where distinct respondents are established: different vendors
+  // (each complete comes from one vendor), or different cells of ONE mutually exclusive quota group.
+  // A unique commitment ID does not establish distinct capacity. Within one vendor, project-level
+  // capacity, several commitments for one cell, cells of different (overlapping) groups and cells of a
+  // group not declared mutually exclusive may describe the same respondents: the confirmed figure then
+  // counts only the largest set known to be additive; the conditional figure counts everything, on the
+  // explicitly stated assumption that nothing overlaps.
+  const groupOfCell = new Map();
+  for (const g of project.quotaGroups || []) for (const cell of g.cells) groupOfCell.set(cell.cellId, g);
+  const sumOf = (items) => items.reduce((t, x) => t + x.counted, 0);
+  const maxOf = (items) => items.reduce((m, x) => Math.max(m, x.counted), 0);
+  /** The largest capacity of one vendor's items known to be additive. */
+  function additive(items) {
+    let best = maxOf(items.filter((x) => x.scope === 'PROJECT'));
+    const byGroup = new Map();
+    for (const x of items.filter((y) => y.scope === 'QUOTA_CELL')) {
+      const g = groupOfCell.get(x.quotaCellId);
+      if (!byGroup.has(g.groupId)) byGroup.set(g.groupId, { group: g, cells: new Map() });
+      const cells = byGroup.get(g.groupId).cells;
+      cells.set(x.quotaCellId, Math.max(cells.get(x.quotaCellId) ?? 0, x.counted));
+    }
+    for (const { group, cells } of byGroup.values()) {
+      const values = [...cells.values()];
+      best = Math.max(best, group.mutuallyExclusive ? values.reduce((t, v) => t + v, 0) : Math.max(...values));
+    }
+    return best;
+  }
   const byVendor = new Map();
   for (const c of contributions.filter((x) => x.counted > 0)) {
     if (!byVendor.has(c.vendorId)) byVendor.set(c.vendorId, []);
@@ -331,18 +382,34 @@ function simulate(dataset, scenario, nowMs) {
   }
   let confirmedAggregate = 0;
   let conditionalAggregate = 0;
-  for (const [vendorId, list] of byVendor) {
-    const sum = (items) => items.reduce((t, x) => t + x.counted, 0);
+  const overlapVendors = [];
+  for (const list of byVendor.values()) {
     const confirmed = list.filter((x) => x.tier === 'CONFIRMED');
-    const projectLevel = confirmed.filter((x) => x.scope === 'PROJECT');
-    const cellLevel = confirmed.filter((x) => x.scope === 'QUOTA_CELL');
-    const mixed = list.some((x) => x.scope === 'PROJECT') && list.some((x) => x.scope === 'QUOTA_CELL');
-    if (mixed) {
-      uncertainties.push({ code: 'OVERLAP_UNCERTAIN', message: `${list[0].vendorName} has both project-level and quota-cell capacity in this scenario. They may describe the same respondents, so the confirmed figure counts only the larger part; the conditional figure counts both.` });
+    const vendorConfirmed = additive(confirmed);
+    const vendorAll = sumOf(list);
+    confirmedAggregate += vendorConfirmed;
+    conditionalAggregate += vendorAll;
+    const cellItems = list.filter((x) => x.scope === 'QUOTA_CELL');
+    const groupIds = [...new Set(cellItems.map((x) => groupOfCell.get(x.quotaCellId).groupId))];
+    const reasons = [];
+    if (list.some((x) => x.scope === 'PROJECT') && cellItems.length > 0) reasons.push('project-level and quota-cell capacity');
+    if (list.filter((x) => x.scope === 'PROJECT').length > 1) reasons.push('more than one project-level commitment');
+    const perCell = new Map();
+    for (const x of cellItems) perCell.set(x.quotaCellId, (perCell.get(x.quotaCellId) ?? 0) + 1);
+    const repeated = [...perCell.entries()].filter(([, n]) => n > 1).map(([cellId]) => cellId);
+    if (repeated.length > 0) reasons.push(`more than one commitment for the same cell (${repeated.join(', ')})`);
+    if (groupIds.length > 1) reasons.push(`cells of different, overlapping quota groups (${groupIds.map((id) => groupOfCell.get(cellItems.find((x) => groupOfCell.get(x.quotaCellId).groupId === id).quotaCellId).name).join(', ')})`);
+    for (const id of groupIds) {
+      const g = (project.quotaGroups || []).find((x) => x.groupId === id);
+      if (!g.mutuallyExclusive && new Set(cellItems.filter((x) => groupOfCell.get(x.quotaCellId).groupId === id).map((x) => x.quotaCellId)).size > 1) reasons.push(`cells of "${g.name}", which is not declared mutually exclusive`);
     }
-    confirmedAggregate += mixed ? Math.max(sum(projectLevel), sum(cellLevel)) : sum(confirmed);
-    conditionalAggregate += sum(list);
-    void vendorId;
+    if (reasons.length > 0) {
+      overlapVendors.push(list[0].vendorId);
+      uncertainties.push({
+        code: 'OVERLAP_UNCERTAIN',
+        message: `${list[0].vendorName} has ${reasons.join('; ')} in this scenario. They may describe the same respondents and nothing establishes that they are distinct, so the confirmed figure counts only the largest set known to be additive (${vendorConfirmed}); the conditional figure counts all of them (${vendorAll}) on the explicit assumption that they do not overlap.`,
+      });
+    }
   }
 
   // Aggregate outcome.
@@ -387,7 +454,10 @@ function simulate(dataset, scenario, nowMs) {
         && assessed && assessed.freshness.status !== 'STALE' && assessed.freshness.status !== 'NO_DATA';
       const cellBase = projectable ? calc.baselineProjection({ target: effectiveTarget, netValid: valid, pacePerDay: pace.exactPerDay, remainingMs }).projectedNetAtDeadline : null;
       const mine = contributions.filter((x) => x.scope === 'QUOTA_CELL' && x.quotaCellId === cell.cellId && x.counted > 0);
-      const confirmed = mine.filter((x) => x.tier === 'CONFIRMED').reduce((t, x) => t + x.counted, 0);
+      // Different vendors add up; one vendor's several commitments for this cell may duplicate, so only its largest is confirmed.
+      const confirmedByVendor = new Map();
+      for (const x of mine.filter((y) => y.tier === 'CONFIRMED')) confirmedByVendor.set(x.vendorId, Math.max(confirmedByVendor.get(x.vendorId) ?? 0, x.counted));
+      const confirmed = [...confirmedByVendor.values()].reduce((t, v) => t + v, 0);
       const conditional = mine.reduce((t, x) => t + x.counted, 0);
       let status;
       if (valid !== null && valid >= effectiveTarget) status = 'MET';
@@ -426,6 +496,20 @@ function simulate(dataset, scenario, nowMs) {
   const worstCell = cellViews.reduce((w, c) => (w === null || rank[c.status] > rank[w] ? c.status : w), null);
   let quotaStatus = cellViews.length === 0 ? 'NO_HARD_QUOTAS' : worstCell === 'MET' ? 'ALL_MET' : worstCell;
   if (unobserved.length > 0 && ['ALL_MET', 'BASELINE_SUFFICIENT', 'COVERED_BY_CONFIRMED', 'COVERED_IF_CONDITIONS_MET'].includes(quotaStatus)) quotaStatus = 'NOT_ESTABLISHED';
+  // One vendor's confirmed capacity for cells of different groups covers each cell on its own, but not
+  // necessarily all of them together: when two or more of those cells NEED the capacity (a baseline
+  // shortfall), joint coverage rests on the assumption that the commitments do not overlap.
+  const neededCells = new Set(cellViews.filter((c) => c.baselineShortfall !== null && c.baselineShortfall > 0).map((c) => c.cellId));
+  const crossGroupConfirmedVendors = [];
+  for (const list of byVendor.values()) {
+    const needed = list.filter((x) => x.tier === 'CONFIRMED' && x.scope === 'QUOTA_CELL' && neededCells.has(x.quotaCellId));
+    if (new Set(needed.map((x) => groupOfCell.get(x.quotaCellId).groupId)).size > 1) crossGroupConfirmedVendors.push(list[0].vendorName);
+  }
+  const jointRelyOnOverlap = crossGroupConfirmedVendors.length > 0 && quotaStatus === 'COVERED_BY_CONFIRMED';
+  if (jointRelyOnOverlap) {
+    quotaStatus = 'COVERED_IF_CONDITIONS_MET';
+    uncertainties.push({ code: 'QUOTA_CAPACITY_OVERLAP', message: `${crossGroupConfirmedVendors.join(', ')} committed capacity to cells of different quota groups. Each cell is covered on its own, but covering all of them together assumes those commitments are different respondents, which is not established.` });
+  }
   if (contributions.some((c) => c.scope === 'PROJECT' && c.counted > 0) && cellViews.some((c) => c.remainingShortfallConfirmed)) {
     uncertainties.push({ code: 'PROJECT_CAPACITY_NOT_APPLIED_TO_CELLS', message: 'Project-level capacity is counted towards the total only. It is not assumed to reach any particular quota cell.' });
   }
@@ -538,8 +622,12 @@ function simulate(dataset, scenario, nowMs) {
   const reasons = [];
   if (delivery === 'INFEASIBLE') reasons.push(aggregateStatus === 'SHORTFALL_REMAINS' ? `The total remains ${aggregate.remainingShortfallConditional} short even with every counted addition.` : 'At least one hard quota cell remains short even with every counted addition.');
   if (delivery === 'INDETERMINATE') reasons.push(aggregateStatus === 'INDETERMINATE' ? 'The baseline cannot be projected.' : quotaStatus === 'NOT_ESTABLISHED' ? 'Joint hard-quota feasibility cannot be established from marginal observations.' : 'At least one hard quota cell cannot be projected.');
-  if (delivery === 'CONDITIONAL') reasons.push('Coverage depends on capacity that is not confirmed, or not known to be additional to normal delivery.');
-  if (delivery === 'FEASIBLE_IF_APPROVED') reasons.push('Coverage depends on a hypothetical change that needs client approval.');
+  if (delivery === 'CONDITIONAL') reasons.push(jointRelyOnOverlap && aggregateStatus !== 'COVERED_IF_CONDITIONS_MET'
+    ? 'Each hard cell is covered on its own, but covering them together assumes that one vendor\'s commitments for overlapping quota groups are different respondents.'
+    : 'Coverage depends on capacity that is not confirmed, or not known to be additional to normal delivery.');
+  if (delivery === 'FEASIBLE_IF_APPROVED') reasons.push(budgetResolved
+    ? 'Coverage depends on a hypothetical change that needs client approval.'
+    : 'Coverage depends on a hypothetical change that needs client approval AND on budget confirmation: client approval alone does not make this plan feasible.');
   if (delivery === 'FEASIBLE_PENDING_BUDGET' || (delivery === 'FEASIBLE_IF_APPROVED' && !budgetResolved)) {
     reasons.push(cost.status === 'KNOWN'
       ? `Delivery is covered, but the incremental cost of ${cost.currency} ${cost.totalCost} is not confirmed against an available budget (${budget.status === 'NOT_PROVIDED' ? 'no budget given' : budget.status.toLowerCase().replaceAll('_', ' ')}).`
@@ -547,6 +635,14 @@ function simulate(dataset, scenario, nowMs) {
   }
   if (blocking.length > 0) reasons.unshift(`${blocking.length} constraint violation(s): ${blocking.map((b) => b.code).join(', ')}.`);
   const status = ctx.closed ? 'NOT_APPLICABLE' : blocking.length > 0 ? 'CONSTRAINT_VIOLATION' : delivery;
+  // Every condition that still has to be met before the plan could be called feasible, stated together.
+  const conditions = [];
+  if (!['INFEASIBLE', 'INDETERMINATE', 'NOT_APPLICABLE'].includes(delivery)) {
+    if (hypothetical) conditions.push({ code: 'CLIENT_APPROVAL', message: 'Client approval of the hypothetical deadline extension or quota relaxation.' });
+    if (!budgetResolved) conditions.push({ code: 'BUDGET_CONFIRMATION', message: cost.status === 'KNOWN' ? `Confirmation that the incremental cost (${cost.currency} ${cost.totalCost}) fits an available budget.` : 'A known incremental cost confirmed within an available budget.' });
+    if (aggregateStatus === 'COVERED_IF_CONDITIONS_MET' || (quotaStatus === 'COVERED_IF_CONDITIONS_MET' && !jointRelyOnOverlap)) conditions.push({ code: 'CAPACITY_CONFIRMATION', message: 'Written confirmation of capacity that is unconfirmed or not known to be incremental.' });
+    if (jointRelyOnOverlap || (overlapVendors.length > 0 && aggregateStatus === 'COVERED_IF_CONDITIONS_MET')) conditions.push({ code: 'NON_OVERLAP_EVIDENCE', message: 'Evidence that overlapping commitments of one vendor are different respondents.' });
+  }
 
   // Under the CURRENT specification too, when the scenario relaxes a quota.
   let currentSpecification = null;
@@ -567,7 +663,7 @@ function simulate(dataset, scenario, nowMs) {
     appliedChanges: [],
     context: { projectId: project.projectId, projectName: project.projectName, fieldworkStage: project.fieldworkStage, referenceTime: toIso(nowMs), rulesVersion: ctx.rules.version, analyticsVersion: ANALYTICS.version, revision: dataset.revision, synthetic: true },
     scenario: { label: scenario.label, actions: actionsSummary, availableBudget: scenario.availableBudget, budgetCurrency: scenario.budgetCurrency },
-    outcome: { status, delivery, reasons, constraintsSatisfied: blocking.length === 0, hypothetical },
+    outcome: { status, delivery, reasons, conditions, constraintsSatisfied: blocking.length === 0, hypothetical },
     aggregate,
     quota: { status: quotaStatus, cells: cellViews, currentSpecification, note: 'Hard cells only. Soft targets are not delivery constraints. Only quota-cell capacity is applied to a cell.' },
     contributions,
@@ -630,6 +726,8 @@ function buildRecoveryOptions(dataset, project, nowMs) {
     let eligibility;
     if (c.status === 'DECLINED') { eligibility = 'NOT_COUNTABLE'; reasons.push('Declined.'); }
     else if (!known(c.additionalValidCompletes)) { eligibility = 'NOT_COUNTABLE'; reasons.push('No capacity figure recorded.'); }
+    else if (known(c.deliverBy) && at(c.deliverBy) <= nowMs) { eligibility = 'NOT_COUNTABLE'; reasons.push(`Overdue: delivery was promised by ${c.deliverBy}. Reconfirm with a new delivery date before relying on it.`); }
+    else if (ctx.time.deadlinePassed) { eligibility = 'NOT_COUNTABLE'; reasons.push('The fieldwork deadline has passed: no further delivery is counted without a hypothetical extension.'); }
     else if (c.capacityBasis === 'INCLUDED_IN_BASELINE') { eligibility = 'NOT_COUNTABLE'; reasons.push('Already part of normal fieldwork delivery, which the baseline projects: adding it would count it twice.'); }
     else if (known(c.deliverBy) && at(c.deliverBy) > ctx.deadlineMs) { eligibility = 'NOT_COUNTABLE'; reasons.push('Delivers after the fieldwork deadline (countable only with an extension).'); }
     else if (c.status === 'CONFIRMED' && known(c.deliverBy) && c.capacityBasis === 'INCREMENTAL') { eligibility = 'CONFIRMED_ELIGIBLE'; }

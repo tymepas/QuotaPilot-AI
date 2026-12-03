@@ -330,6 +330,141 @@ describe('feasibility is never claimed with an unresolved constraint', () => {
   });
 });
 
+describe('targeted review: overlapping quota commitments', () => {
+  /**
+   * QP-2605 with a second, hard marginal Gender group (derived from the interlocked cells, so its
+   * counts are consistent) and confirmed incremental commitments from SampleHarbor (VN-103).
+   * Baseline at the deadline: Male 18-44 projected 51 of 150; Male projected short as well.
+   */
+  function withGenderGroup(commitments) {
+    const ds = freshSeed();
+    const project = projectOf(ds, 'QP-2605');
+    project.quotaGroups.push({
+      groupId: 'gender', name: 'Gender', kind: 'MARGINAL', dimensions: ['Gender'], mutuallyExclusive: true, exhaustive: true,
+      cells: [{ cellId: 'F', label: 'Female', attributes: { Gender: 'Female' }, target: 300, enforcement: 'HARD' }, { cellId: 'M', label: 'Male', attributes: { Gender: 'Male' }, target: 300, enforcement: 'HARD' }],
+    });
+    const obs = ds.quotaObservations.filter((q) => q.projectId === 'QP-2605');
+    for (const time of [...new Set(obs.map((q) => q.observedAt))]) {
+      const at = obs.filter((q) => q.observedAt === time);
+      const sum = (prefix) => at.filter((q) => q.cellId.startsWith(prefix)).reduce((t, q) => t + q.validCompletes, 0);
+      for (const [cellId, prefix] of [['F', 'F_'], ['M', 'M_']]) ds.quotaObservations.push({ ...at[0], observationId: `QO-T-${cellId}-${time}`, cellId, validCompletes: sum(prefix) });
+    }
+    const template = { vendorId: 'VN-103', projectId: 'QP-2605', deliverBy: '2026-12-06T12:00:00Z', cpi: 3.1, currency: 'USD', cpiBasis: 'VALID_COMPLETE', capacityBasis: 'INCREMENTAL', status: 'CONFIRMED', sourceNote: 'test', updatedAt: '2026-12-02T09:00:00Z' };
+    for (const [commitmentId, quotaCellId, amount] of commitments) ds.commitments.push({ ...template, commitmentId, quotaCellId, additionalValidCompletes: amount });
+    return ds;
+  }
+  const use = (ids, ds, extra = {}) => sim({ projectId: 'QP-2605', actions: ids.map((id) => commitmentOf(id)), ...extra }, ds);
+
+  it('does not add one vendor\'s commitments for cells of overlapping groups, and does not call joint coverage established', () => {
+    // 100 "Male 18-44" and 40 "Male" can be the same respondents.
+    const ds = withGenderGroup([['CM-T-M1844', 'M_18_44', 100], ['CM-T-M', 'M', 40]]);
+    const r = use(['CM-T-M1844', 'CM-T-M'], ds, { availableBudget: 1000, budgetCurrency: 'USD' });
+    expect(r.aggregate).toMatchObject({ confirmedAdditional: 100, conditionalAdditional: 140 });
+    expect(r.quota.cells.find((c) => c.cellId === 'M_18_44')).toMatchObject({ confirmedAdditional: 100, status: 'COVERED_BY_CONFIRMED' });
+    expect(r.quota.cells.find((c) => c.cellId === 'M')).toMatchObject({ confirmedAdditional: 40, status: 'COVERED_BY_CONFIRMED' });
+    // Each cell keeps its own evidence, but joint coverage is only conditional on non-overlap.
+    expect(r.quota.status).toBe('COVERED_IF_CONDITIONS_MET');
+    expect(r.outcome).toMatchObject({ status: 'CONDITIONAL', delivery: 'CONDITIONAL' });
+    expect(r.outcome.conditions.map((c) => c.code)).toEqual(['NON_OVERLAP_EVIDENCE']);
+    expect(r.outcome.reasons[0]).toMatch(/assumes that one vendor's commitments for overlapping quota groups are different respondents/);
+    expect(uncertaintyCodes(r)).toEqual(expect.arrayContaining(['OVERLAP_UNCERTAIN', 'QUOTA_CAPACITY_OVERLAP']));
+    expect(r.uncertainties.find((u) => u.code === 'OVERLAP_UNCERTAIN').message).toMatch(/cells of different, overlapping quota groups \(Gender x Age, Gender\).*largest set known to be additive \(100\).*all of them \(140\) on the explicit assumption that they do not overlap/);
+  });
+
+  it('adds commitments for different cells of one mutually exclusive group: distinct populations are established', () => {
+    const ds = withGenderGroup([['CM-T-M1844', 'M_18_44', 100], ['CM-T-F1844', 'F_18_44', 30]]);
+    const r = use(['CM-T-M1844', 'CM-T-F1844'], ds, { availableBudget: 1000, budgetCurrency: 'USD' });
+    expect(r.aggregate).toMatchObject({ confirmedAdditional: 130, conditionalAdditional: 130 });
+    expect(uncertaintyCodes(r)).not.toContain('OVERLAP_UNCERTAIN');
+    expect(uncertaintyCodes(r)).not.toContain('QUOTA_CAPACITY_OVERLAP');
+  });
+
+  it('does not add a vendor\'s several commitments for the same cell: distinct IDs do not establish distinct capacity', () => {
+    const ds = withGenderGroup([['CM-T-A', 'M_18_44', 60], ['CM-T-B', 'M_18_44', 50]]);
+    const r = use(['CM-T-A', 'CM-T-B'], ds);
+    expect(r.quota.cells.find((c) => c.cellId === 'M_18_44')).toMatchObject({ confirmedAdditional: 60, conditionalAdditional: 110, status: 'COVERED_IF_CONDITIONS_MET' });
+    expect(r.aggregate).toMatchObject({ confirmedAdditional: 60, conditionalAdditional: 110 });
+    expect(r.uncertainties.find((u) => u.code === 'OVERLAP_UNCERTAIN').message).toMatch(/more than one commitment for the same cell \(M_18_44\)/);
+    // Different vendors for the same cell remain additive.
+    ds.commitments.find((c) => c.commitmentId === 'CM-T-B').vendorId = 'VN-101';
+    const two = use(['CM-T-A', 'CM-T-B'], ds);
+    expect(two.quota.cells.find((c) => c.cellId === 'M_18_44')).toMatchObject({ confirmedAdditional: 110 });
+    expect(uncertaintyCodes(two)).not.toContain('OVERLAP_UNCERTAIN');
+  });
+
+  it('does not add two project-level commitments of one vendor either', () => {
+    const ds = freshSeed();
+    ds.commitments.push({ ...ds.commitments.find((c) => c.commitmentId === 'CM-2602-01'), commitmentId: 'CM-2602-09', additionalValidCompletes: 70 });
+    const r = sim({ projectId: 'QP-2602', actions: [commitmentOf('CM-2602-01'), commitmentOf('CM-2602-09')] }, ds);
+    expect(r.aggregate).toMatchObject({ confirmedAdditional: 120, conditionalAdditional: 190 });
+    expect(r.uncertainties.find((u) => u.code === 'OVERLAP_UNCERTAIN').message).toMatch(/more than one project-level commitment/);
+  });
+});
+
+describe('targeted review: overdue commitments and expired deadlines', () => {
+  it('never counts a commitment whose promised date has passed, and tells it apart from one due after the deadline', () => {
+    const ds = freshSeed();
+    ds.commitments.find((c) => c.commitmentId === 'CM-2602-01').deliverBy = '2026-12-02T12:00:00Z';
+    const r = sim({ projectId: 'QP-2602', actions: [commitmentOf('CM-2602-01')] }, ds);
+    expect(r.contributions[0]).toMatchObject({ commitmentStatus: 'CONFIRMED', tier: 'NOT_COUNTED', counted: 0 });
+    expect(r.issues).toEqual([expect.objectContaining({ code: 'COMMITMENT_OVERDUE', blocking: false })]);
+    expect(r.issues[0].message).toMatch(/Reconfirm it with a new delivery date/);
+    expect(r.aggregate.confirmedAdditional).toBe(0);
+    const o = recovery.buildRecoveryOptions(ds, projectOf(ds, 'QP-2602'), NOW);
+    expect(o.commitments.find((c) => c.commitmentId === 'CM-2602-01')).toMatchObject({ eligibility: 'NOT_COUNTABLE', reasons: [expect.stringMatching(/^Overdue/)] });
+    const later = freshSeed();
+    later.commitments.find((c) => c.commitmentId === 'CM-2602-01').deliverBy = '2026-12-06T12:00:00Z';
+    expect(issueCodes(sim({ projectId: 'QP-2602', actions: [commitmentOf('CM-2602-01')] }, later))).toEqual(['DELIVERY_AFTER_DEADLINE']);
+    // Reconfirmed with a future date before the deadline, it counts again.
+    const renewed = freshSeed();
+    expect(sim({ projectId: 'QP-2602', actions: [commitmentOf('CM-2602-01')] }, renewed).contributions[0].tier).toBe('CONFIRMED');
+  });
+
+  it('a request dated in the past is not future delivery', () => {
+    const r = sim({ projectId: 'QP-2602', actions: [{ type: 'REQUEST_ADDITIONAL', vendorId: 'VN-101', completes: 30, deliverBy: '2026-12-01T00:00:00Z' }] });
+    expect(r.contributions[0]).toMatchObject({ tier: 'NOT_COUNTED', counted: 0 });
+    expect(issueCodes(r)).toEqual(['DELIVERY_DATE_IN_PAST']);
+  });
+
+  it('after the deadline, projects no further delivery unless a hypothetical extension makes room', () => {
+    // A fresh observation shortly before the deadline (17:00Z), so the data is current three hours after it.
+    const withLate = () => {
+      const ds = freshSeed();
+      const last = ds.snapshots.find((x) => x.snapshotId === 'QP-2602-S09');
+      ds.snapshots.push({ ...last, snapshotId: 'QP-2602-S10', snapshotAt: '2026-12-05T16:00:00Z', starts: last.starts + 400, grossCompletes: 600, rejectedCompletes: 20, terminates: last.terminates + 300, overQuotas: last.overQuotas + 5, dropouts: last.dropouts + 40 });
+      return ds;
+    };
+    const after = Date.parse('2026-12-05T20:00:00Z');
+    const r = sim({ projectId: 'QP-2602', actions: [commitmentOf('CM-2602-02'), { type: 'REQUEST_ADDITIONAL', vendorId: 'VN-101', completes: 50 }] }, withLate(), after);
+    expect(r.deadline).toMatchObject({ deadlinePassed: true, remainingHours: 0 });
+    expect(r.aggregate).toMatchObject({ baselineProjectedNet: 580, confirmedAdditional: 0, conditionalAdditional: 0, scenarioProjectedNetConditional: 580 });
+    expect(r.contributions.every((c) => c.tier === 'NOT_COUNTED' && c.counted === 0)).toBe(true);
+    expect(issueCodes(r)).toEqual(expect.arrayContaining(['COMMITMENT_OVERDUE', 'NO_TIME_BEFORE_DEADLINE']));
+    expect(r.outcome.status).toBe('INFEASIBLE');
+    const extended = sim({ projectId: 'QP-2602', actions: [{ type: 'REQUEST_ADDITIONAL', vendorId: 'VN-101', completes: 50 }, { type: 'EXTEND_DEADLINE', hours: 72 }] }, withLate(), after);
+    expect(extended.aggregate.baselineProjectedNet).toBeGreaterThan(580);
+    expect(extended.aggregate.conditionalAdditional).toBe(50);
+    const late = withLate();
+    const o = recovery.buildRecoveryOptions(late, projectOf(late, 'QP-2602'), after);
+    expect(o.commitments.filter((c) => c.eligibility !== 'NOT_COUNTABLE')).toEqual([]);
+  });
+});
+
+describe('targeted review: a hypothetical extension with an unresolved budget', () => {
+  it('states both client approval and budget confirmation, and neither alone makes it feasible', () => {
+    const scenario = (extra) => ({ projectId: 'QP-2602', actions: [commitmentOf('CM-2602-01'), { type: 'EXTEND_DEADLINE', hours: 72 }], ...extra });
+    const r = sim(scenario({}));
+    expect(r.outcome).toMatchObject({ status: 'FEASIBLE_IF_APPROVED' });
+    expect(r.outcome.conditions.map((c) => c.code)).toEqual(['CLIENT_APPROVAL', 'BUDGET_CONFIRMATION']);
+    expect(r.outcome.reasons[0]).toMatch(/client approval AND on budget confirmation: client approval alone does not make this plan feasible/);
+    const funded = sim(scenario({ availableBudget: 600, budgetCurrency: 'EUR' }));
+    expect(funded.outcome.conditions.map((c) => c.code)).toEqual(['CLIENT_APPROVAL']);
+    expect(funded.outcome.reasons).toEqual(['Coverage depends on a hypothetical change that needs client approval.']);
+    const candidate = recovery.buildRecoveryOptions(freshSeed(), projectOf(freshSeed(), 'QP-2602'), NOW).candidates.find((c) => c.candidateId === 'DEADLINE_EXTENSION');
+    expect(candidate.result.outcome.conditions.map((c) => c.code)).toEqual(['CLIENT_APPROVAL', 'BUDGET_CONFIRMATION']);
+  });
+});
+
 describe('candidate scenarios', () => {
   const options = (id) => recovery.buildRecoveryOptions(freshSeed(), projectOf(freshSeed(), id), NOW);
 

@@ -990,7 +990,7 @@ const commitmentIntelSchema = z.object({
   updatedAt: str,
   ageHours: num,
   possiblyOutOfDate: bool,
-  timing: z.enum(["BEFORE_DEADLINE", "AFTER_DEADLINE", "NOT_STATED"]),
+  timing: z.enum(["BEFORE_DEADLINE", "AFTER_DEADLINE", "OVERDUE", "NOT_STATED"]),
   scope: z.enum(["PROJECT", "QUOTA_CELL"]),
 });
 
@@ -1135,7 +1135,11 @@ const simulationCostSchema = z.object({
 });
 
 const simulationSummaryShape = {
-  outcome: z.object({ status: outcomeStatusSchema, delivery: str, reasons: z.array(str), constraintsSatisfied: bool, hypothetical: bool }),
+  outcome: z.object({
+    status: outcomeStatusSchema, delivery: str, reasons: z.array(str),
+    conditions: z.array(z.object({ code: z.enum(["CLIENT_APPROVAL", "BUDGET_CONFIRMATION", "CAPACITY_CONFIRMATION", "NON_OVERLAP_EVIDENCE"]), message: str })),
+    constraintsSatisfied: bool, hypothetical: bool,
+  }),
   aggregate: z.object({
     status: str, targetSample: int, netValidCompletes: nullableInt, baselineProjectedNet: nullableInt, baselineShortfall: nullableInt,
     confirmedAdditional: int, conditionalAdditional: int, scenarioProjectedNetConfirmed: nullableInt, scenarioProjectedNetConditional: nullableInt,

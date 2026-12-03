@@ -100,8 +100,13 @@ const OUTCOME: Record<OutcomeStatus, { label: string; icon: LucideIcon; style: s
   NOT_APPLICABLE: { label: "Not applicable", icon: CircleSlash, style: "bg-slate-100 text-slate-700 ring-slate-300" },
 };
 
-export function OutcomeBadge({ status, large = false }: { status: OutcomeStatus; large?: boolean }) {
-  const o = OUTCOME[status];
+/** Conditions the backend says must still be met; they shape the label so no single approval reads as sufficient. */
+export type OutcomeCondition = { code: string; message: string };
+
+export function OutcomeBadge({ status, large = false, conditions = [] }: { status: OutcomeStatus; large?: boolean; conditions?: OutcomeCondition[] }) {
+  const needsBudget = conditions.some((c) => c.code === "BUDGET_CONFIRMATION");
+  const base = OUTCOME[status];
+  const o = status === "FEASIBLE_IF_APPROVED" && needsBudget ? { ...base, label: "Feasible only with client approval and budget confirmation" } : base;
   const Icon = o.icon;
   return (
     <span data-testid="outcome-badge" data-outcome={status} className={`inline-flex items-center gap-1.5 rounded-full font-semibold ring-1 ring-inset ${o.style} ${large ? "px-3 py-1.5 text-sm" : "px-2 py-0.5 text-xs"}`}>
@@ -168,6 +173,28 @@ export const CAPACITY_BASIS_LABELS: Record<string, string> = {
   INCLUDED_IN_BASELINE: "Already in normal delivery",
   UNKNOWN: "Incrementality unknown",
 };
+const CONDITION_LABELS: Record<string, string> = {
+  CLIENT_APPROVAL: "Client approval",
+  BUDGET_CONFIRMATION: "Budget confirmation",
+  CAPACITY_CONFIRMATION: "Capacity confirmation",
+  NON_OVERLAP_EVIDENCE: "Evidence of no overlap",
+};
+
+/** Every condition still outstanding, shown together: none of them alone makes a plan feasible. */
+export function OutcomeConditions({ conditions, testId = "outcome-conditions" }: { conditions: OutcomeCondition[]; testId?: string }) {
+  if (conditions.length === 0) return null;
+  return (
+    <div data-testid={testId} className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-950">
+      <p className="font-semibold">{conditions.length > 1 ? `All ${conditions.length} conditions must be met; none is enough on its own:` : "Condition that must still be met:"}</p>
+      <ul className="mt-1 flex flex-col gap-0.5">
+        {conditions.map((c) => (
+          <li key={c.code} data-code={c.code}><span className="font-semibold">{CONDITION_LABELS[c.code] ?? c.code}:</span> {c.message}</li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
 /** Label of a commitment's capacity basis; a record that does not declare one is unknown, never incremental. */
 export const capacityBasisLabel = (basis: string | null | undefined) => (basis ? CAPACITY_BASIS_LABELS[basis] ?? basis : "Incrementality not declared");
 

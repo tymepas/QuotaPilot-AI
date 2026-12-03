@@ -838,7 +838,8 @@ function buildVendorIntelligence(dataset, project, nowMs, ctxIn = null) {
         capacityBasis: record.capacityBasis ?? null,
         ageHours,
         possiblyOutOfDate: ageHours > ANALYTICS.commitmentStaleAfterHours,
-        timing: c.deliverBy === null ? 'NOT_STATED' : at(c.deliverBy) <= deadlineMs ? 'BEFORE_DEADLINE' : 'AFTER_DEADLINE',
+        // OVERDUE (promised date already passed) is kept apart from AFTER_DEADLINE (promised after the deadline).
+        timing: c.deliverBy === null ? 'NOT_STATED' : at(c.deliverBy) <= nowMs ? 'OVERDUE' : at(c.deliverBy) <= deadlineMs ? 'BEFORE_DEADLINE' : 'AFTER_DEADLINE',
         scope: c.quotaCellId ? 'QUOTA_CELL' : 'PROJECT',
       };
     });
@@ -924,6 +925,7 @@ function buildVendorIntelligence(dataset, project, nowMs, ctxIn = null) {
     for (const c of v.commitments) {
       if (c.status === 'DECLINED') continue;
       if (c.additionalValidCompletes === null) findings.push(finding('COMMITMENT_CAPACITY_UNKNOWN', 'INFO', 'MISSING_DATA', `${c.commitmentId} (${v.vendorName}): capacity was requested but no figure is recorded. It is not counted.`, { commitmentId: c.commitmentId, status: c.status }));
+      else if (c.timing === 'OVERDUE') findings.push(finding('COMMITMENT_OVERDUE', 'WATCH', 'OBSERVED', `${c.commitmentId} (${v.vendorName}) promised delivery by ${c.deliverBy}, which has passed. It is not counted as future capacity until it is reconfirmed with a new date.`, { commitmentId: c.commitmentId, deliverBy: c.deliverBy, status: c.status }, { nextStep: 'Ask the vendor whether the completes arrived (they may already be in the counts) or reconfirm a new date.' }));
       else if (c.timing === 'AFTER_DEADLINE') findings.push(finding('COMMITMENT_AFTER_DEADLINE', 'WATCH', 'OBSERVED', `${c.commitmentId} (${v.vendorName}) delivers after the fieldwork deadline (${c.deliverBy}).`, { commitmentId: c.commitmentId, deliverBy: c.deliverBy, deadlineAt: project.deadlineAt }));
       else if (c.timing === 'NOT_STATED') findings.push(finding('COMMITMENT_TIMING_NOT_STATED', 'INFO', 'MISSING_DATA', `${c.commitmentId} (${v.vendorName}) states no delivery date, so it cannot be relied on before the deadline.`, { commitmentId: c.commitmentId }));
       if (c.possiblyOutOfDate) findings.push(finding('COMMITMENT_POSSIBLY_OUT_OF_DATE', 'INFO', 'OBSERVED', `${c.commitmentId} was last updated ${c.ageHours} hours ago.`, { commitmentId: c.commitmentId, updatedAt: c.updatedAt, ageHours: c.ageHours, threshold: ANALYTICS.commitmentStaleAfterHours }));

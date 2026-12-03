@@ -307,6 +307,17 @@ describe('vendor intelligence', () => {
     expect(codes(v.findings)).toContain('COMMITMENT_CAPACITY_UNKNOWN');
   });
 
+  it('marks a commitment whose promised date has passed as OVERDUE, apart from one due after the deadline', () => {
+    const ds = freshSeed();
+    ds.commitments.find((c) => c.commitmentId === 'CM-2602-01').deliverBy = '2026-12-02T12:00:00Z';
+    ds.commitments.find((c) => c.commitmentId === 'CM-2602-02').deliverBy = '2026-12-06T12:00:00Z';
+    const v = analytics.buildVendorIntelligence(ds, projectOf(ds, 'QP-2602'), NOW);
+    const all = v.vendors.flatMap((x) => x.commitments);
+    expect(all.find((c) => c.commitmentId === 'CM-2602-01').timing).toBe('OVERDUE');
+    expect(all.find((c) => c.commitmentId === 'CM-2602-02').timing).toBe('AFTER_DEADLINE');
+    expect(v.findings.find((f) => f.code === 'COMMITMENT_OVERDUE')).toMatchObject({ severity: 'WATCH', evidence: { commitmentId: 'CM-2602-01' } });
+  });
+
   it('groups CPIs by currency and declared billing basis, and never converts', () => {
     const v = analytics.buildVendorIntelligence(freshSeed(), projectOf(freshSeed(), 'QP-2601'), NOW);
     expect(v.comparison.cpi.groups).toEqual([
