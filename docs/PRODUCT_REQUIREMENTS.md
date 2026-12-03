@@ -32,15 +32,15 @@ cell, a batch of quality rejections, or data that quietly stopped updating are f
 
 ## Modules (full vision)
 
-| # | Module | Purpose | Phase 0 |
+| # | Module | Purpose | Status after Phase 1 |
 |---|---|---|---|
-| 1 | Command Centre | Portfolio view: what needs attention now | **Implemented** (read-only) |
-| 2 | Project Monitoring | One project's delivery, pace, risk and history | **Implemented** (read-only) |
+| 1 | Command Centre | Portfolio view: what needs attention now | **Implemented** |
+| 2 | Project Monitoring | One project's delivery, pace, risk and history; registration, snapshots, CSV import, soft launch review, stage changes | **Implemented**. Saving changes is gated behind verified network isolation and operator access, and was verified through a real Gateway |
 | 3 | Survey Performance | Incidence, LOI, drop-out and quality trends | Planned (basic figures shown on project detail) |
-| 4 | Quota Intelligence | Quota structure, lagging cells, feasibility | Planned (single-dimension cell view shown) |
-| 5 | Vendor Intelligence | Supplier delivery, quality and capacity | Planned |
+| 4 | Quota Intelligence | Quota structure, lagging cells, feasibility | Planned (marginal and interlocked quota groups are stored and shown per project) |
+| 5 | Vendor Intelligence | Supplier delivery, quality and capacity | Planned (vendor allocations, observations and stated capacity are stored and shown per project) |
 | 6 | Recovery Engine | Options to recover a project at risk | Planned |
-| 7 | AI Fieldwork Copilot | Natural-language questions and actions over MCP tools | Planned (MCP tools exist and are verified) |
+| 7 | AI Fieldwork Copilot | Natural-language questions and actions over MCP tools | Planned (19 MCP tools exist and are verified; an agent cannot change data without an operator grant) |
 | 8 | Communication and Action Centre | Draft client and vendor updates, action log | Planned |
 
 ## Phase 0 requirements and their status
@@ -67,13 +67,41 @@ cell, a batch of quality rejections, or data that quietly stopped updating are f
 4. **Observed and projected are different things.** They are labelled separately everywhere.
 5. **No causal claims from correlation.** The product reports what it sees ("recent incidence is 50% of
    expected") and does not assert why.
-6. **Provisional until confirmed.** Thresholds and several metric definitions await business decisions
-   (see [BUSINESS_RULES.md](BUSINESS_RULES.md)).
+6. **Configurable policies, not industry standards.** The business policies were approved by the
+   product owner on 3 December 2026 as product defaults; thresholds stay provisional and can be
+   overridden per project (see [BUSINESS_RULES.md](BUSINESS_RULES.md)).
 
-## Out of scope for Phase 0
+## Phase 1 requirements and their status
 
-Write operations (registering projects, ingesting snapshots), authentication and roles, real platform
-integrations, vendor data, recovery recommendations, any AI model call, a database, deployment.
+The full record, with evidence and what could not be run, is in
+[DEVELOPMENT_PROGRESS.md](DEVELOPMENT_PROGRESS.md).
+
+| Requirement | Status |
+|---|---|
+| Gateway network exposure check; changes enabled only when isolation is verified | Implemented, tested. Verified as firewall configuration on this machine; no probe from a second device yet |
+| Operator sign-in, CSRF protection and signed single-use grants for every change | Implemented, tested against the real Gateway and in the browser |
+| Isolated test data and explicit clock modes (demo, test, operational) | Implemented, tested |
+| Business policies: quality, incidence policies, freshness, over-delivery, quota groups, soft launch, vendors, data availability | Implemented, tested |
+| Persistence with an audit trail | Implemented, tested, including across a real Gateway restart and with concurrent writers. The trail is local and not externally anchored |
+| Project registration, snapshot recording and correction, soft launch review, stage change | Implemented, tested end to end through the real Gateway and the browser |
+| CSV import from five templates, with row-level errors and duplicate protection | Implemented, tested end to end. A repeated file saves nothing and is recorded as a replay |
+| Web forms with preview and confirm, workspace and clock indicator, change history | Implemented, tested in the browser, confirm included |
+| Strict input: unknown fields and CSV columns are refused by name; unknown values are never taken as zero | Implemented, tested |
+
+## Remaining roadmap
+
+Revised by the product owner on 3 December 2026. Nothing in these phases is implemented.
+
+| Phase | Scope |
+|---|---|
+| 2 | Advanced dashboard, survey performance trends, quota intelligence, vendor analytics, delivery risk forecasting and deterministic recovery simulation |
+| 3 | AI Fieldwork Copilot using the OpenAI Agents SDK and the native GraftCode MCP tools: grounded recommendations, communication drafts, human-approved recovery actions and operational tracking |
+| 4 | Final UI refinement, automated regression testing, security review, documentation, demonstration and hackathon submission readiness |
+
+## Out of scope so far
+
+Roles and per-project permissions (there is one operator), real platform integrations, recovery
+recommendations, any AI model call, a database, deployment.
 
 ## Success criteria for the hackathon demo
 

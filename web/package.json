@@ -1,15 +1,15 @@
 {
   "name": "quotapilot-web",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
-  "description": "QuotaPilot AI dashboard: Next.js app that reads the fieldwork backend through the generated Graft client",
+  "description": "QuotaPilot AI dashboard: Next.js app that reaches the fieldwork backend only through the generated Graft client",
   "scripts": {
-    "dev": "next dev",
+    "dev": "next dev -H 127.0.0.1",
     "build": "next build",
-    "start": "next start"
+    "start": "next start -H 127.0.0.1"
   },
   "dependencies": {
-    "@graft/npm-quotapilot-fieldwork": "0.1.0",
+    "@graft/npm-quotapilot-fieldwork": "0.2.1",
     "lucide-react": "^1.86.0",
     "next": "16.5.0",
     "react": "19.3.1",

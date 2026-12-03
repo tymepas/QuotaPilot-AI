@@ -7,8 +7,9 @@ import seedModule from '../tools/build-seed.js';
 import datasetModule from '../src/dataset.js';
 import performance from '../src/performance.js';
 import rulesModule from '../src/rules.js';
+import { ENV_KEYS, WRITE_METHODS, freshSeed } from './helpers/harness.js';
 
-const { FieldworkService } = serviceModule;
+const { FieldworkService, FieldworkOperations } = serviceModule;
 const { buildSeed, SEED_FILE } = seedModule;
 const { validateDataset } = datasetModule;
 const { RULES, RISK_LEVELS } = rulesModule;
@@ -16,16 +17,25 @@ const { RULES, RISK_LEVELS } = rulesModule;
 const NOW = Date.parse('2026-12-03T09:00:00Z');
 const call = (method, ...args) => JSON.parse(FieldworkService[method](...args));
 
-/** Each test gets its own copy of the seed, so nothing touches the real data folder. */
+/**
+ * Each test gets its own copy of the seed, so nothing touches the real data folder.
+ * The runtime mode is left unset, which is the demo mode: the fixed dataset reference clock,
+ * exactly the conditions the Phase 0 figures below were calculated under. Changes stay disabled.
+ */
 let dataFile;
+let savedEnv;
 beforeEach(() => {
+  savedEnv = Object.fromEntries(ENV_KEYS.map((key) => [key, process.env[key]]));
+  for (const key of ENV_KEYS) delete process.env[key];
   dataFile = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'quotapilot-test-')), 'fieldwork.json');
-  fs.writeFileSync(dataFile, JSON.stringify(buildSeed()));
+  fs.writeFileSync(dataFile, JSON.stringify(freshSeed()));
   process.env.QUOTAPILOT_DATA_FILE = dataFile;
-  delete process.env.QUOTAPILOT_CLOCK;
 });
 afterEach(() => {
-  delete process.env.QUOTAPILOT_DATA_FILE;
+  for (const key of ENV_KEYS) {
+    if (savedEnv[key] === undefined) delete process.env[key];
+    else process.env[key] = savedEnv[key];
+  }
   fs.rmSync(path.dirname(dataFile), { recursive: true, force: true });
 });
 
@@ -48,17 +58,24 @@ describe('synthetic dataset', () => {
       'HEALTHY', 'DEADLINE_PACE_SHORTFALL', 'DECLINING_INCIDENCE', 'QUOTA_IMBALANCE', 'QUALITY_REJECTIONS', 'STALE_DATA',
       'SOFT_LAUNCH_REVIEW', 'COMPLETED',
     ]);
+    // Phase 1 keeps every other grain in a collection of its own, and starts with an empty history.
+    expect(dataset).toMatchObject({ schemaVersion: 2, datasetId: 'quotapilot-synthetic-phase1', revision: 0, softLaunchReviews: [], imports: [], usedGrants: [], auditEvents: [] });
+    expect([dataset.quotaObservations.length, dataset.vendors.length, dataset.allocations.length, dataset.vendorObservations.length, dataset.commitments.length]).toEqual([66, 4, 9, 26, 5]);
   });
   it('keeps missing LOI as null rather than zero', () => {
     const stale = buildSeed().snapshots.filter((s) => s.projectId === 'QP-2606');
     expect(stale.at(-1).medianLoiMinutes).toBeNull();
-    expect(stale.at(-1).dataAvailability.medianLoiMinutes).toBe('NOT_REPORTED');
+    // Phase 1 no longer stores an availability flag on each snapshot: the performance view reports it.
+    expect(stale.at(-1)).not.toHaveProperty('dataAvailability');
+    const { data } = call('getProjectPerformance', 'QP-2606');
+    expect(data.availability.find((a) => a.key === 'loi')).toEqual({ key: 'loi', label: 'Median LOI', status: 'NOT_REPORTED', detail: null });
+    expect(call('getProjectSnapshots', 'QP-2606').data.snapshots.at(-1).medianLoiMinutes).toBeNull();
   });
 });
 
 describe('validateDataset', () => {
   const broken = (mutate) => {
-    const dataset = buildSeed();
+    const dataset = freshSeed();
     mutate(dataset);
     return validateDataset(dataset);
   };
@@ -78,7 +95,10 @@ describe('validateDataset', () => {
     expect(broken((d) => { d.snapshots[1].grossCompletes = 1; }).join(' ')).toMatch(/cumulative grossCompletes fell/);
   });
   it('rejects quota cells that do not sum to net valid completes', () => {
-    expect(broken((d) => { d.snapshots[0].quotaCompletes.F += 1; }).join(' ')).toMatch(/quota cell completes must sum/);
+    // Phase 1 stores quota cells as their own observations (QO-00001 is cell F of QP-2601's first snapshot: 47 of 93).
+    expect(broken((d) => { d.quotaObservations[0].validCompletes += 1; })).toEqual([
+      'QP-2601: quota group "Gender" at 2026-11-27T08:00:00Z sums to 94, but net valid completes are 93',
+    ]);
   });
   it('accepts a legitimate fall in net valid completes', () => {
     const series = performance.buildSnapshotSeries(performance.snapshotsOf(buildSeed(), 'QP-2605'));
@@ -96,7 +116,10 @@ describe('FieldworkService', () => {
       runtime: { pid: process.pid, nodeVersion: process.version },
       dataset: { synthetic: true, projectCount: 8, snapshotCount: 52, source: 'RUNTIME_STORE' },
     });
-    expect(meta).toMatchObject({ synthetic: true, clockMode: 'DATASET_REFERENCE_TIME', referenceTime: '2026-12-03T09:00:00Z' });
+    // Phase 1 names the clock after the runtime mode. The demo clock is still the dataset reference time.
+    expect(meta).toMatchObject({ synthetic: true, mode: 'demo', storeKind: 'DEMO_WORKSPACE', clockMode: 'DEMO_REFERENCE_TIME', referenceTime: '2026-12-03T09:00:00Z', revision: 0 });
+    expect(data.clock).toEqual({ mode: 'DEMO_REFERENCE_TIME', referenceTime: '2026-12-03T09:00:00Z', fixed: true });
+    expect(data.writes.enabled).toBe(false);
   });
 
   it('gives the known portfolio totals for the fixture', () => {
@@ -112,8 +135,14 @@ describe('FieldworkService', () => {
       CRITICAL: 1, AT_RISK: 2, INSUFFICIENT_DATA: 1, SOFT_LAUNCH_REVIEW: 1, WATCH: 1, ON_TRACK: 1, COMPLETED: 1,
     });
     expect(data.riskDistribution.map((r) => r.level)).toEqual([...RISK_LEVELS]);
-    expect(data.freshness.counts).toEqual({ FRESH: 6, AGING: 0, STALE: 1, NO_DATA: 0 });
+    // Phase 1 renamed the middle freshness state from AGING to OVERDUE; the counts are unchanged.
+    expect(data.freshness.counts).toEqual({ FRESH: 6, OVERDUE: 0, STALE: 1, NO_DATA: 0 });
     expect(data.nextDeadlines.map((d) => d.projectId)).toEqual(['QP-2602', 'QP-2605', 'QP-2604']);
+    // Phase 1 also states how much of those totals rests on the one stale project.
+    expect(data.sample.stale).toMatchObject({
+      projectCount: 1, projectIds: ['QP-2606'], targetSample: 700, netValidCompletes: 386, outstandingSample: 314,
+      shareOfTargetPct: 13.2, shareOfNetValidPct: 12.8, shareOfOutstandingPct: 13.8,
+    });
   });
 
   it('lists projects in priority order with the expected risk levels', () => {
@@ -169,15 +198,24 @@ describe('FieldworkService', () => {
     expect(data.freshness.status).toBe('NOT_APPLICABLE');
   });
 
-  it('keeps one quota dimension per project and never sums across dimensions', () => {
+  it('keeps each quota group on its own and never sums across groups', () => {
+    // Phase 1 allows several quota groups per project. The Phase 0 age-band figures are now the first group.
     const { data } = call('getProjectPerformance', 'QP-2604');
-    expect(data.quota.tracked).toBe(true);
-    expect(data.quota.dimension).toBe('Age band');
-    expect(data.quota.cells.map((c) => [c.label, c.netValidCompletes, c.completionPct, c.lagPoints])).toEqual([
+    expect(data.quota).toMatchObject({ tracked: true, reported: true, groupCount: 2 });
+    expect(data.quota.groups.map((g) => [g.groupId, g.dimensions])).toEqual([['age-band', ['Age band']], ['metro', ['City tier']]]);
+    const [ageBand, metro] = data.quota.groups;
+    expect(ageBand.cells.map((c) => [c.label, c.netValidCompletes, c.completionPct, c.lagPoints])).toEqual([
       ['18-34', 400, 83.3, -12.7], ['35-54', 345, 71.9, -1.3], ['55+', 102, 42.5, 28.1],
     ]);
-    expect(data.quota.cells.reduce((sum, c) => sum + c.netValidCompletes, 0)).toBe(data.observed.netValidCompletes);
-    expect(call('getProjectPerformance', 'QP-2602').data.quota).toMatchObject({ tracked: false, cells: [] });
+    expect(ageBand.cells.reduce((sum, c) => sum + c.netValidCompletes, 0)).toBe(data.observed.netValidCompletes);
+    expect(ageBand.reconciliation).toMatchObject({ applicable: true, targetsMatchProject: true, completesMatchProject: true, cellTargetTotal: 1200, cellCompletesTotal: 847 });
+    // The overlapping metro group is reported beside it and is not reconciled against, or added to, the project total.
+    expect(metro.cells.map((c) => [c.cellId, c.netValidCompletes, c.completionPct, c.lagPoints])).toEqual([['METRO', 520, 74.3, -3.7]]);
+    expect(metro.reconciliation.applicable).toBe(false);
+    expect(data.quota.worstCell).toMatchObject({ groupId: 'age-band', cellId: 'A55P', lagPoints: 28.1 });
+    expect(data.quota).not.toHaveProperty('cells');
+    expect(data.observed.netValidCompletes).toBe(847);
+    expect(call('getProjectPerformance', 'QP-2602').data.quota).toMatchObject({ tracked: false, reported: false, groupCount: 0, groups: [], worstCell: null });
   });
 
   it('returns project details and snapshot history', () => {
@@ -188,7 +226,15 @@ describe('FieldworkService', () => {
     expect(history.data.total).toBe(7);
     expect(history.data.snapshots[0].netChangeSincePrevious).toBeNull();
     expect(history.data.snapshots.at(-1)).toMatchObject({ snapshotId: 'QP-2601-S07', netValidCompletes: 635, netChangeSincePrevious: 92, hoursSincePrevious: 24 });
-    expect(history.data.snapshots.every((s) => s.inProgress >= 0)).toBe(true);
+    // The seed reports no technical-failure counts, so the exact in-progress figure is unknown
+    // (never derived by taking the missing count as zero) and only an upper bound is stated.
+    for (const s of history.data.snapshots) {
+      expect(s.technicalFailures).toBeNull();
+      expect(s.inProgress).toBeNull();
+      expect(s.inProgressUnreported).toEqual(['technicalFailures']);
+      expect(Number.isInteger(s.inProgressUpperBound) && s.inProgressUpperBound >= 0).toBe(true);
+      expect(s.inProgressUpperBound).toBe(s.starts - s.grossCompletes - s.terminates - s.overQuotas - s.dropouts);
+    }
   });
 
   it('normalises project IDs and handles unknown or invalid ones explicitly', () => {
@@ -210,29 +256,41 @@ describe('FieldworkService', () => {
   it('returns a clear error envelope instead of throwing when the data is invalid or unreadable', () => {
     fs.writeFileSync(dataFile, '{ not json');
     expect(call('listProjects')).toMatchObject({ ok: false, error: { code: 'DATA_UNREADABLE' } });
-    const dataset = buildSeed();
+    const dataset = freshSeed();
     dataset.projects[0].targetSample = -5;
     fs.writeFileSync(dataFile, JSON.stringify(dataset));
     expect(call('getPortfolioOverview')).toMatchObject({ ok: false, error: { code: 'DATA_INVALID' } });
   });
 
   it('exposes only read-only methods', () => {
-    const methods = Object.getOwnPropertyNames(FieldworkService).filter((name) => typeof FieldworkService[name] === 'function');
-    expect(methods.sort()).toEqual(['getPortfolioOverview', 'getProjectDetails', 'getProjectPerformance', 'getProjectSnapshots', 'getServiceHealth', 'listProjects']);
+    const staticMethods = (cls) => Object.getOwnPropertyNames(cls).filter((name) => typeof cls[name] === 'function').sort();
+    const methods = staticMethods(FieldworkService);
+    // The six Phase 0 reads are all still here; Phase 1 added five more reads and three previews that save nothing.
+    expect(methods).toEqual(expect.arrayContaining(['getPortfolioOverview', 'getProjectDetails', 'getProjectPerformance', 'getProjectSnapshots', 'getServiceHealth', 'listProjects']));
+    expect(methods).toEqual([
+      'getAuditTrail', 'getImportTemplate', 'getPortfolioOverview', 'getProjectDetails', 'getProjectPerformance', 'getProjectSnapshots', 'getProjectVendors',
+      'getRegistrationOptions', 'getServiceHealth', 'listImportTemplates', 'listProjects', 'previewCsvImport', 'previewProjectRegistration', 'previewSnapshot',
+    ]);
+    // Every mutation lives on a separate class, and each is refused here: changes are not enabled.
+    expect(staticMethods(FieldworkOperations)).toEqual([...WRITE_METHODS].sort());
     const before = fs.readFileSync(dataFile, 'utf8');
-    for (const method of methods) FieldworkService[method]('QP-2601');
+    for (const method of methods) FieldworkService[method]('QP-2601', 'QP-2601');
+    for (const method of WRITE_METHODS) {
+      expect(JSON.parse(FieldworkOperations[method]('QP-2601', 'QP-2601', 'QP-2601'))).toMatchObject({ ok: false, error: { code: 'WRITES_DISABLED' } });
+    }
     expect(fs.readFileSync(dataFile, 'utf8')).toBe(before);
+    expect(fs.readdirSync(path.dirname(dataFile))).toEqual(['fieldwork.json']);
   });
 });
 
 describe('performance with an injected clock and edge-case data', () => {
   const project = (overrides = {}) => ({
     projectId: 'QP-0001', projectName: 'Edge', fieldworkStage: 'FULL_LAUNCH', targetSample: 200, expectedIncidencePct: 30,
-    expectedLoiMinutes: 10, startAt: '2026-11-25T09:00:00Z', deadlineAt: '2026-12-08T09:00:00Z', quotaGroup: null, ...overrides,
+    expectedLoiMinutes: 10, startAt: '2026-11-25T09:00:00Z', deadlineAt: '2026-12-08T09:00:00Z', quotaGroups: [], ...overrides,
   });
   const snap = (id, at, gross, rejected, extra = {}) => ({
     projectId: 'QP-0001', snapshotId: id, snapshotAt: at, starts: gross * 4, grossCompletes: gross, rejectedCompletes: rejected,
-    terminates: gross * 2, overQuotas: 0, dropouts: 0, medianLoiMinutes: 10, quotaCompletes: null, ...extra,
+    terminates: gross * 2, overQuotas: 0, dropouts: 0, medianLoiMinutes: 10, status: 'ACTIVE', ...extra,
   });
 
   it('a project with no snapshots is INSUFFICIENT_DATA with unknown figures, not zeros', () => {
@@ -271,7 +329,15 @@ describe('performance with an injected clock and edge-case data', () => {
   });
 
   it('uses the system clock only when asked to', () => {
+    expect(call('getServiceHealth').meta.clockMode).toBe('DEMO_REFERENCE_TIME');
+    // Phase 1 replaced QUOTAPILOT_CLOCK=system with the operational runtime mode. The old switch does nothing now.
     process.env.QUOTAPILOT_CLOCK = 'system';
+    try {
+      expect(call('getServiceHealth').meta).toMatchObject({ clockMode: 'DEMO_REFERENCE_TIME', referenceTime: '2026-12-03T09:00:00Z' });
+    } finally {
+      delete process.env.QUOTAPILOT_CLOCK;
+    }
+    process.env.QUOTAPILOT_MODE = 'operational';
     const { meta } = call('getServiceHealth');
     expect(meta.clockMode).toBe('SYSTEM');
     expect(Math.abs(Date.parse(meta.referenceTime) - Date.now())).toBeLessThan(60_000);

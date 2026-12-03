@@ -26,6 +26,15 @@ describe('parseTimestamp', () => {
     'rejects %s', (value) => {
       expect(() => calc.parseTimestamp(value)).toThrow(calc.CalculationError);
     });
+  // Phase 1: timestamps now arrive from operators and CSV files, so a date that does not exist
+  // must be refused, never moved to a neighbouring day (30 February is not 2 March).
+  it.each(['2026-02-30T00:00:00Z', '2026-02-29T10:00:00Z', '2026-04-31T10:00:00Z', '2026-11-31T10:00:00Z', '2026-13-01T10:00:00Z', '2026-12-03T25:00:00Z'])(
+    'rejects %s, a date that does not exist', (value) => {
+      expect(() => calc.parseTimestamp(value)).toThrow(calc.CalculationError);
+    });
+  it('accepts 29 February in a leap year', () => {
+    expect(calc.parseTimestamp('2028-02-29T10:00:00Z')).toBe(Date.UTC(2028, 1, 29, 10));
+  });
 });
 
 describe('netValidCompletes', () => {
@@ -177,6 +186,88 @@ describe('observedNetPace', () => {
   it('rejects an invalid look-back window', () => {
     const list = [snap('S1', '2026-12-01T00:00:00Z', 50, 0), snap('S2', '2026-12-02T00:00:00Z', 60, 0)];
     expect(() => calc.observedNetPace(list, { lookbackHours: 0 })).toThrow(calc.CalculationError);
+    expect(() => calc.observedNetPace(list, {})).toThrow(calc.CalculationError);
+    expect(() => calc.observedNetPace(list, undefined)).toThrow(calc.CalculationError);
+  });
+
+  // ---- Phase 1
+  it('uses a 72 hour rolling window by default', () => {
+    expect(RULES.pace.lookbackHours).toBe(72);
+  });
+  it('includes a snapshot exactly on the window edge and excludes one just outside it', () => {
+    const latest = snap('S3', '2026-12-03T08:00:00Z', 400, 0);
+    const onEdge = calc.observedNetPace([snap('S1', '2026-11-30T08:00:00Z', 100, 0), snap('S2', '2026-12-02T08:00:00Z', 300, 0), latest], options);
+    expect(onEdge).toMatchObject({ fromSnapshotId: 'S1', netChange: 300, elapsedHours: 72, perDay: 100, basis: 'LOOKBACK_WINDOW' });
+    const justOutside = calc.observedNetPace([snap('S1', '2026-11-30T07:59:59Z', 100, 0), snap('S2', '2026-12-02T08:00:00Z', 300, 0), latest], options);
+    expect(justOutside).toMatchObject({ fromSnapshotId: 'S2', netChange: 100, elapsedHours: 24, perDay: 100, basis: 'LOOKBACK_WINDOW' });
+  });
+  it('measures irregular intervals over the time that actually elapsed', () => {
+    // Snapshots 7h, 19h and 17.5h apart: the pace is the net change over the 43.5h that really elapsed.
+    const pace = calc.observedNetPace([
+      snap('S1', '2026-12-01T08:00:00Z', 100, 0),
+      snap('S2', '2026-12-01T15:00:00Z', 130, 2),
+      snap('S3', '2026-12-02T10:00:00Z', 190, 4),
+      snap('S4', '2026-12-03T03:30:00Z', 250, 5),
+    ], options);
+    expect(pace).toMatchObject({ fromSnapshotId: 'S1', toSnapshotId: 'S4', netChange: 145, elapsedHours: 43.5, perDay: 80, basis: 'LOOKBACK_WINDOW' });
+    expect(pace.exactPerDay).toBeCloseTo(145 / (43.5 / 24), 10);
+  });
+  it('honours a project look-back override', () => {
+    const list = [snap('S1', '2026-12-01T08:00:00Z', 100, 0), snap('S2', '2026-12-02T08:00:00Z', 300, 0), snap('S3', '2026-12-03T08:00:00Z', 340, 0)];
+    expect(calc.observedNetPace(list, { lookbackHours: 72 })).toMatchObject({ fromSnapshotId: 'S1', perDay: 120 });
+    expect(calc.observedNetPace(list, { lookbackHours: 24 })).toMatchObject({ fromSnapshotId: 'S2', perDay: 40 });
+  });
+  it('reports how many snapshots were excluded as zero when there is no full-launch boundary', () => {
+    const list = [snap('S1', '2026-12-01T00:00:00Z', 50, 0), snap('S2', '2026-12-02T00:00:00Z', 60, 0)];
+    expect(calc.observedNetPace(list, options).excludedBeforeStart).toBe(0);
+    expect(calc.observedNetPace(list, { lookbackHours: 72, notBeforeMs: null }).excludedBeforeStart).toBe(0);
+    expect(calc.observedNetPace([], options).excludedBeforeStart).toBe(0);
+  });
+  it('leaves pre-full-launch snapshots out of the calculation altogether', () => {
+    const list = [
+      snap('SOFT1', '2026-12-01T08:00:00Z', 10, 0),
+      snap('SOFT2', '2026-12-01T20:00:00Z', 20, 0),
+      snap('FULL1', '2026-12-02T08:00:00Z', 120, 0),
+      snap('FULL2', '2026-12-03T08:00:00Z', 320, 0),
+    ];
+    const withSoftLaunch = calc.observedNetPace(list, options);
+    expect(withSoftLaunch).toMatchObject({ fromSnapshotId: 'SOFT1', netChange: 310, perDay: 155, excludedBeforeStart: 0 });
+    const fullLaunchOnly = calc.observedNetPace(list, { lookbackHours: 72, notBeforeMs: T('2026-12-02T00:00:00Z') });
+    expect(fullLaunchOnly).toMatchObject({ fromSnapshotId: 'FULL1', toSnapshotId: 'FULL2', netChange: 200, elapsedHours: 24, perDay: 200, basis: 'LOOKBACK_WINDOW', excludedBeforeStart: 2 });
+  });
+  it('keeps a snapshot taken exactly at full launch', () => {
+    const list = [snap('S1', '2026-12-02T00:00:00Z', 20, 0), snap('S2', '2026-12-03T00:00:00Z', 80, 0)];
+    expect(calc.observedNetPace(list, { lookbackHours: 72, notBeforeMs: T('2026-12-02T00:00:00Z') })).toMatchObject({ perDay: 60, excludedBeforeStart: 0 });
+  });
+  it('never falls back to a pre-full-launch snapshot as the baseline', () => {
+    const list = [snap('SOFT1', '2026-11-20T08:00:00Z', 10, 0), snap('FULL1', '2026-12-03T08:00:00Z', 320, 0)];
+    const pace = calc.observedNetPace(list, { lookbackHours: 72, notBeforeMs: T('2026-12-01T00:00:00Z') });
+    expect(pace).toEqual({
+      perDay: null, exactPerDay: null, netChange: null, elapsedHours: null, fromSnapshotId: null, toSnapshotId: null,
+      basis: 'INSUFFICIENT_SNAPSHOTS_SINCE_FULL_LAUNCH', excludedBeforeStart: 1,
+    });
+  });
+  it('says INSUFFICIENT_SNAPSHOTS, not "since full launch", when nothing was excluded', () => {
+    const pace = calc.observedNetPace([snap('S1', '2026-12-03T08:00:00Z', 50, 0)], { lookbackHours: 72, notBeforeMs: T('2026-12-01T00:00:00Z') });
+    expect(pace).toMatchObject({ perDay: null, basis: 'INSUFFICIENT_SNAPSHOTS', excludedBeforeStart: 0 });
+  });
+  it('is unknown when every snapshot predates full launch', () => {
+    const list = [snap('S1', '2026-12-01T00:00:00Z', 50, 0), snap('S2', '2026-12-02T00:00:00Z', 60, 0)];
+    expect(calc.observedNetPace(list, { lookbackHours: 72, notBeforeMs: T('2026-12-03T00:00:00Z') })).toMatchObject({
+      perDay: null, basis: 'INSUFFICIENT_SNAPSHOTS_SINCE_FULL_LAUNCH', excludedBeforeStart: 2,
+    });
+  });
+  it('preserves a negative net change across a longer window (the QP-2605 series: net valid fell by 5)', () => {
+    // Cumulative gross / confirmed rejected of QP-2605. A review between S05 and S06 confirmed 70 rejections.
+    const series = [
+      snap('S04', '2026-11-29T12:00:00Z', 330, 20),
+      snap('S05', '2026-11-30T12:00:00Z', 405, 30),
+      snap('S06', '2026-12-01T12:00:00Z', 470, 100),
+    ];
+    expect(calc.observedNetPace(series.slice(1), options)).toMatchObject({ netChange: -5, perDay: -5, elapsedHours: 24 });
+    expect(calc.observedNetPace(series.slice(1), options).exactPerDay).toBe(-5);
+    // Over 48 hours the net change is positive again (310 -> 370); the fall is not hidden, it is netted by observation.
+    expect(calc.observedNetPace(series, options)).toMatchObject({ fromSnapshotId: 'S04', netChange: 60, perDay: 30 });
   });
 });
 
@@ -218,23 +309,59 @@ describe('baselineProjection', () => {
 
 describe('dataFreshness', () => {
   const now = T('2026-12-03T09:00:00Z');
+  // Phase 1: freshness is measured against the expected update interval (24h by default,
+  // stale after 2 x the interval). The Phase 0 "AGING" status is now "OVERDUE".
   const thresholds = RULES.freshness;
+  const limits = { overdueAfterHours: 24, staleAfterHours: 48 };
+  it('uses a 24 hour interval and a stale multiplier of 2 by default', () => {
+    expect(thresholds).toEqual({ expectedUpdateIntervalHours: 24, staleMultiplier: 2 });
+  });
   it('is FRESH up to and including 24 hours', () => {
-    expect(calc.dataFreshness(now, now - HOUR, thresholds)).toEqual({ status: 'FRESH', ageHours: 1 });
+    expect(calc.dataFreshness(now, now - HOUR, thresholds)).toEqual({ status: 'FRESH', ageHours: 1, ...limits });
     expect(calc.dataFreshness(now, now - 24 * HOUR, thresholds).status).toBe('FRESH');
   });
-  it('is AGING between 24 and 48 hours', () => {
-    expect(calc.dataFreshness(now, now - 24 * HOUR - 1, thresholds).status).toBe('AGING');
-    expect(calc.dataFreshness(now, now - 48 * HOUR, thresholds).status).toBe('AGING');
+  it('is OVERDUE between 24 and 48 hours', () => {
+    expect(calc.dataFreshness(now, now - 24 * HOUR - 1, thresholds).status).toBe('OVERDUE');
+    expect(calc.dataFreshness(now, now - 30 * HOUR, thresholds)).toEqual({ status: 'OVERDUE', ageHours: 30, ...limits });
+    expect(calc.dataFreshness(now, now - 48 * HOUR, thresholds).status).toBe('OVERDUE');
   });
   it('is STALE beyond 48 hours', () => {
-    expect(calc.dataFreshness(now, T('2026-11-29T11:00:00Z'), thresholds)).toEqual({ status: 'STALE', ageHours: 94 });
+    expect(calc.dataFreshness(now, now - 48 * HOUR - 1, thresholds).status).toBe('STALE');
+    expect(calc.dataFreshness(now, T('2026-11-29T11:00:00Z'), thresholds)).toEqual({ status: 'STALE', ageHours: 94, ...limits });
+  });
+  it('never reports the Phase 0 AGING status', () => {
+    for (let hours = 0; hours <= 96; hours += 6) {
+      expect(['FRESH', 'OVERDUE', 'STALE']).toContain(calc.dataFreshness(now, now - hours * HOUR, thresholds).status);
+    }
   });
   it('is NO_DATA when there is no snapshot', () => {
-    expect(calc.dataFreshness(now, null, thresholds)).toEqual({ status: 'NO_DATA', ageHours: null });
+    expect(calc.dataFreshness(now, null, thresholds)).toEqual({ status: 'NO_DATA', ageHours: null, ...limits });
+    expect(calc.dataFreshness(now, undefined, thresholds).status).toBe('NO_DATA');
   });
   it('treats a snapshot stamped after the reference time as age zero, not negative', () => {
-    expect(calc.dataFreshness(now, now + HOUR, thresholds)).toEqual({ status: 'FRESH', ageHours: 0 });
+    expect(calc.dataFreshness(now, now + HOUR, thresholds)).toEqual({ status: 'FRESH', ageHours: 0, ...limits });
+  });
+  it('follows a project interval override: 8 hours means OVERDUE after 8h and STALE after 16h', () => {
+    const eightHourly = { expectedUpdateIntervalHours: 8, staleMultiplier: 2 };
+    expect(calc.dataFreshness(now, now - 8 * HOUR, eightHourly)).toEqual({ status: 'FRESH', ageHours: 8, overdueAfterHours: 8, staleAfterHours: 16 });
+    expect(calc.dataFreshness(now, now - 8 * HOUR - 1, eightHourly).status).toBe('OVERDUE');
+    expect(calc.dataFreshness(now, now - 16 * HOUR, eightHourly).status).toBe('OVERDUE');
+    expect(calc.dataFreshness(now, now - 16 * HOUR - 1, eightHourly).status).toBe('STALE');
+    // The same 20 hour old snapshot is fresh for a daily project and stale for an 8-hourly one.
+    expect(calc.dataFreshness(now, now - 20 * HOUR, thresholds).status).toBe('FRESH');
+    expect(calc.dataFreshness(now, now - 20 * HOUR, eightHourly).status).toBe('STALE');
+  });
+  it('honours a different stale multiplier', () => {
+    const tripled = { expectedUpdateIntervalHours: 12, staleMultiplier: 3 };
+    expect(calc.dataFreshness(now, now - 30 * HOUR, tripled)).toEqual({ status: 'OVERDUE', ageHours: 30, overdueAfterHours: 12, staleAfterHours: 36 });
+    expect(calc.dataFreshness(now, now - 37 * HOUR, tripled).status).toBe('STALE');
+  });
+  it('is NO_DATA, never FRESH, when the interval settings are missing or unusable', () => {
+    const recent = now - HOUR;
+    expect(calc.dataFreshness(now, recent, undefined)).toEqual({ status: 'NO_DATA', ageHours: null, overdueAfterHours: null, staleAfterHours: null });
+    expect(calc.dataFreshness(now, recent, { expectedUpdateIntervalHours: 0, staleMultiplier: 2 }).status).toBe('NO_DATA');
+    expect(calc.dataFreshness(now, recent, { expectedUpdateIntervalHours: 24, staleMultiplier: 0.5 }).status).toBe('NO_DATA');
+    expect(calc.dataFreshness(now, recent, { expectedUpdateIntervalHours: '24', staleMultiplier: 2 }).status).toBe('NO_DATA');
   });
 });
 
@@ -302,8 +429,11 @@ describe('classifyRisk', () => {
     expect(classify({ worstQuotaCell: { label: '55+', lagPoints: 41 } }).level).toBe('AT_RISK');
     expect(classify({ recentIncidenceRatio: 0.5 }).reasons.every((r) => r.provisional === (r.code !== 'PACE_SUFFICIENT'))).toBe(true);
   });
-  it('flags aging data as WATCH', () => {
-    expect(classify({ freshnessStatus: 'AGING', freshnessAgeHours: 30 }).level).toBe('WATCH');
+  it('flags overdue data as WATCH (Phase 0 called this AGING / DATA_AGING)', () => {
+    const result = classify({ freshnessStatus: 'OVERDUE', freshnessAgeHours: 30 });
+    expect(result.level).toBe('WATCH');
+    expect(codes(result)).toEqual(['DATA_OVERDUE']);
+    expect(codes(result)).not.toContain('DATA_AGING');
   });
   it('reviews a soft launch without applying delivery pace rules', () => {
     const result = classify({ stage: 'SOFT_LAUNCH', observedPerDay: 1, projectedShortfall: 900, loiRatio: 1.6 });

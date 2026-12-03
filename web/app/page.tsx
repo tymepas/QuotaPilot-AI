@@ -4,7 +4,7 @@ import { ProjectTable } from "@/components/ProjectTable";
 import { RiskDistribution } from "@/components/RiskDistribution";
 import { RiskBadge } from "@/components/status";
 import { Card, CardHeader, EmptyState, ErrorPanel, KpiCard, PageHeader } from "@/components/ui";
-import { formatCount, formatDateTime, formatDay, formatPct, formatRemaining } from "@/lib/format";
+import { CLOCK_LABELS, formatCount, formatDateTime, formatDay, formatPct, formatRemaining } from "@/lib/format";
 import { toErrorView, type ErrorView } from "@/lib/server/errors";
 import { getPortfolioOverview, listProjects } from "@/lib/server/fieldwork";
 import type { Meta, Portfolio, ProjectSummary } from "@/lib/schemas";
@@ -48,7 +48,8 @@ export default async function CommandCentrePage() {
     return (
       <div className="flex flex-col gap-6">
         {header}
-        <EmptyState title="No projects registered" message="The fieldwork backend answered, but it holds no projects. Run &quot;npm run data:reset&quot; to restore the synthetic demo data." />
+        <EmptyState title="No projects registered" message="The fieldwork backend answered, but this workspace holds no projects yet. Register a survey that is already in fieldwork to start monitoring it." />
+        <p><Link href="/projects/new" data-testid="empty-register-link" className="text-sm font-semibold text-teal-700 underline">Register a project for monitoring</Link></p>
       </div>
     );
   }
@@ -64,13 +65,13 @@ export default async function CommandCentrePage() {
         <span>
           <span className="font-semibold text-slate-800">As of </span>
           <span data-testid="reference-time">{formatDateTime(portfolio.referenceTime)}</span>
-          {meta.clockMode === "DATASET_REFERENCE_TIME" ? <span className="text-slate-500"> (fixed demo clock)</span> : null}
+          {meta.clockMode ? <span data-testid="reference-clock-mode" data-clock={meta.clockMode} className="text-slate-500"> ({(CLOCK_LABELS[meta.clockMode] ?? meta.clockMode).toLowerCase()})</span> : null}
         </span>
         <span data-testid="portfolio-freshness">
           <span className="font-semibold text-slate-800">Latest snapshot </span>
           {formatDateTime(freshness.latestSnapshotAt)}
           <span className="text-slate-500">
-            {" "}· {freshness.counts.FRESH ?? 0} fresh, {freshness.counts.AGING ?? 0} aging, {freshness.counts.STALE ?? 0} stale, {freshness.counts.NO_DATA ?? 0} without data
+            {" "}· {freshness.counts.FRESH ?? 0} fresh, {freshness.counts.OVERDUE ?? 0} overdue, {freshness.counts.STALE ?? 0} stale, {freshness.counts.NO_DATA ?? 0} without data
           </span>
         </span>
       </div>
@@ -94,8 +95,8 @@ export default async function CommandCentrePage() {
         <KpiCard
           label="Outstanding sample"
           value={formatCount(sample.outstandingSample)}
-          hint={sample.projectsWithStaleData > 0
-            ? `Includes ${sample.projectsWithStaleData} project${sample.projectsWithStaleData === 1 ? "" : "s"} with stale data (last known figures)`
+          hint={sample.stale.projectCount > 0
+            ? <span data-testid="kpi-stale-share">Includes {formatCount(sample.stale.outstandingSample)} ({formatPct(sample.stale.shareOfOutstandingPct)}) from {sample.stale.projectCount} project{sample.stale.projectCount === 1 ? "" : "s"} with stale data, at last known figures</span>
             : "Across active projects"}
           icon={Hourglass}
           testId="kpi-outstanding"

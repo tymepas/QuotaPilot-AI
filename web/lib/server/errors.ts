@@ -13,7 +13,7 @@ export class GatewayUnavailableError extends Error {
 /** The backend answered with its own error envelope (for example NOT_FOUND). */
 export class BackendError extends Error {
   readonly kind = "BACKEND_ERROR";
-  constructor(readonly code: string, message: string) {
+  constructor(readonly code: string, message: string, readonly details?: unknown) {
     super(message);
     this.name = "BackendError";
   }
@@ -28,12 +28,55 @@ export class ContractError extends Error {
   }
 }
 
+export type AccessCode =
+  | "SIGN_IN_REQUIRED" | "REQUEST_REJECTED" | "NOT_CONFIGURED"
+  // A confirmation that is not bound to a preview this server issued (see ./previews.ts).
+  | "PREVIEW_REQUIRED" | "PREVIEW_INVALID" | "PREVIEW_EXPIRED" | "PREVIEW_OTHER_SESSION" | "PREVIEW_MISMATCH" | "PREVIEW_STALE" | "PREVIEW_USED";
+
+const ACCESS_TITLES: Record<AccessCode, string> = {
+  SIGN_IN_REQUIRED: "Sign in to continue",
+  NOT_CONFIGURED: "Operator access is not set up",
+  REQUEST_REJECTED: "The request was refused",
+  PREVIEW_REQUIRED: "Preview the change before saving",
+  PREVIEW_INVALID: "Nothing was saved: preview again",
+  PREVIEW_EXPIRED: "The preview expired: preview again",
+  PREVIEW_OTHER_SESSION: "Nothing was saved: preview again",
+  PREVIEW_MISMATCH: "Nothing was saved: this is not what was previewed",
+  PREVIEW_STALE: "The data changed: preview again",
+  PREVIEW_USED: "This preview was already confirmed",
+};
+
+/**
+ * The request was not allowed by the web server: no operator session, a failed request
+ * check, or a confirmation that is not bound to a valid preview.
+ */
+export class AccessError extends Error {
+  readonly kind = "ACCESS_DENIED";
+  constructor(readonly code: AccessCode, message: string) {
+    super(message);
+    this.name = "AccessError";
+  }
+}
+
 export interface ErrorView {
-  kind: "GATEWAY_UNAVAILABLE" | "BACKEND_ERROR" | "CONTRACT_ERROR" | "UNKNOWN";
+  kind: "GATEWAY_UNAVAILABLE" | "BACKEND_ERROR" | "CONTRACT_ERROR" | "ACCESS_DENIED" | "UNKNOWN";
   code: string;
   title: string;
   message: string;
 }
+
+const BACKEND_TITLES: Record<string, string> = {
+  WRITES_DISABLED: "Changes are disabled on this service instance",
+  VALIDATION_FAILED: "Nothing was saved",
+  GRANT_REQUIRED: "The change was not authorised",
+  GRANT_INVALID: "The change was not authorised",
+  GRANT_EXPIRED: "The authorisation expired before the change was saved",
+  GRANT_MISMATCH: "The change was not authorised",
+  GRANT_REPLAYED: "This change was already submitted",
+  DATA_SCHEMA_UNSUPPORTED: "The data store has an unsupported format",
+  DATA_CORRUPT: "The data store could not be read",
+  STORE_BUSY: "Another change is being saved",
+};
 
 /** Maps any thrown value to what the UI is allowed to show. Raw transport errors are not shown. */
 export function toErrorView(err: unknown): ErrorView {
@@ -46,7 +89,7 @@ export function toErrorView(err: unknown): ErrorView {
     };
   }
   if (err instanceof BackendError) {
-    return { kind: "BACKEND_ERROR", code: err.code, title: "The fieldwork backend returned an error", message: err.message };
+    return { kind: "BACKEND_ERROR", code: err.code, title: BACKEND_TITLES[err.code] ?? "The fieldwork backend returned an error", message: err.message };
   }
   if (err instanceof ContractError) {
     return {
@@ -56,5 +99,13 @@ export function toErrorView(err: unknown): ErrorView {
       message: "The Gateway answered, but the response did not match the expected contract. The generated Graft client may be out of date: run \"npm run graft:sync\".",
     };
   }
-  return { kind: "UNKNOWN", code: "UNKNOWN", title: "Something went wrong", message: "The page could not be loaded." };
+  if (err instanceof AccessError) {
+    return {
+      kind: "ACCESS_DENIED",
+      code: err.code,
+      title: ACCESS_TITLES[err.code] ?? "The request was refused",
+      message: err.message,
+    };
+  }
+  return { kind: "UNKNOWN", code: "UNKNOWN", title: "Something went wrong", message: "The request could not be completed." };
 }

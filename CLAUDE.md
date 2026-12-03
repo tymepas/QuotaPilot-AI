@@ -8,54 +8,122 @@ A fieldwork operations copilot for market research. It monitors surveys that are
 fieldwork**. It never scripts, hosts, creates or launches a survey; "registering a project" only means
 "start monitoring". Do not write UI text or code that suggests otherwise.
 
-Current state: **Phase 0 complete** (read-only vertical slice on synthetic data). Check
-`docs/DEVELOPMENT_PROGRESS.md` before starting work, and update it when you finish.
+Current state: **Phase 0 complete on `main`. Phase 1 accepted, committed and pushed on
+`feature/phase-1-fieldwork-intelligence` (not merged)**, with the write path gated behind verified
+network isolation and operator access (see "Security rules"). Phases 2 to 4 are planned and not
+started: do not begin one unless the product owner asks. Check `docs/DEVELOPMENT_PROGRESS.md` before
+starting work, and update it when you finish.
 
 ## Architecture rules (do not break these)
 
 1. **The backend is the only place numbers are calculated.** `services/fieldwork/src/calculations.js`
    is pure and deterministic. The web app formats values; it never recomputes them.
-2. **The backend is a plain class.** `services/fieldwork/index.js` exports `FieldworkService` with
-   static methods. No web framework, routes, or MCP code there. GraftCode Gateway exposes the methods.
+2. **The backend is plain classes.** `services/fieldwork/index.js` exports `FieldworkService` (read and
+   preview methods, which never change data) and `FieldworkOperations` (the methods that change data),
+   both with static methods only. No web framework, routes, or MCP code there. GraftCode Gateway
+   exposes the methods. Keep reads and writes in their separate classes.
 3. **The web app reaches the backend only through the generated Graft client**, from server code in
    `web/lib/server/`. Never import `services/fieldwork` into `web/`. Never add a REST endpoint as a
    substitute for a backend method. `web/app/api/health/route.ts` is a thin connectivity probe, not a contract.
 4. **Gateway contract shape (observed on Gateway 1.5.1 with a JavaScript module):** arguments and
    return values are `string | integer | number`, all arguments required. Structured results cross as
-   JSON text envelopes `{ ok, data, meta }` or `{ ok: false, error: { code, message }, meta }`. The first
-   JSDoc sentence becomes the MCP tool description; `@param` text becomes the schema description.
+   JSON text envelopes `{ ok, data, meta }` or `{ ok: false, error: { code, message, details? }, meta }`.
+   Only the **first** JSDoc sentence becomes the MCP tool description; `@param` text becomes the schema
+   description. Anything a caller must know (for example that a method needs a grant) goes in that
+   first sentence.
 5. **Never invent GraftCode package names, registry URLs, imports or config names.** Copy them from the
    Gateway log, `http://127.0.0.1:81/npm`, or `http://127.0.0.1:81/libraries`. Never hand-edit
    `node_modules/@graft/*`.
 6. After changing a public method signature: restart the Gateway, run `npm run graft:sync`, then update
    `web/lib/schemas.ts` and the integration tests.
+7. **The Gateway's embedded Node runtime has no time-zone data for `Intl`** (only UTC resolves). Backend
+   validation must not depend on `Intl`; time zones are checked against `src/timezones.js`.
+8. **Registration, snapshots, corrections and CSV imports are preview, then confirm.** A preview
+   method validates and recalculates in the backend and saves nothing; the confirm step re-submits
+   the previewed arguments. Those arguments come back from the browser, so the web server signs a
+   grant for them only after `web/lib/server/previews.ts` has verified the preview token it issued:
+   same operator session, same operation, exactly the same arguments, unchanged store revision, not
+   expired, not used before. Never sign arguments from a confirm request without that check. A soft
+   launch review and a stage change are single-step forms with no preview method. In every case the
+   backend validates the whole change and refuses it as a whole on any error.
 
 ## Business rules (do not break these)
 
-- Unknown stays unknown: use `null`, never `0`, for missing data. The UI shows "—" or "Not reported".
-- Net valid completes = gross completes − confirmed rejections. It can fall between snapshots; show that.
+- Unknown stays unknown: use `null`, never `0`, for missing data, including inside a derived figure
+  (a missing count makes the result unknown, or an explicitly labelled bound; it is never taken as
+  zero). The UI shows "—", "Not reported", "Not tracked" or "Not provided".
+- Unknown input is refused: a payload field or CSV column the backend does not know is a validation
+  error that names it. Never drop one silently.
+- Net valid completes = gross completes − confirmed rejections. Completes pending review are shown
+  separately and not deducted. Net valid can fall between snapshots; show that.
 - Never divide by zero; never report negative net valid or outstanding sample.
 - A project is never "on track" merely because data is missing or stale.
 - Observed figures and projections are labelled separately. The projection is an illustrative
   constant-pace estimate, never a forecast or guarantee.
-- Never sum quota cells across overlapping quota dimensions.
-- Thresholds in `src/rules.js` are **provisional**. Do not describe them as industry standards. The
-  incidence definition is a provisional candidate. Open questions: `docs/BUSINESS_RULES.md`.
-- All data is synthetic and must stay labelled as such.
+- Never sum quota cells across quota groups. A group is reconciled with the project total only when it
+  is declared mutually exclusive and exhaustive.
+- Vendor figures are their own grain: never added to project snapshots. Only confirmed vendor capacity
+  is relied on; unconfirmed and unknown capacity stay labelled as such.
+- A stored observation is never overwritten. A different value for the same time is a conflict unless
+  it is sent as an explicit correction, which supersedes the old record and keeps it in the history.
+- A request that repeats what is already stored (the same record, the same CSV file) saves no business
+  record. Its audit event has `eventType: REPLAY` and keeps the project and import attribution; only a
+  request that changes data is a `CHANGE`.
+- `snapshotAt` (when the source observed the figures) and `recordedAt` (when they were recorded here)
+  are different facts. Store UTC; display UTC and the project's time zone.
+- Thresholds and policies in `src/rules.js` are **provisional**, configurable product defaults. Do not
+  describe them as industry standards. The policies the product owner approved on 3 December 2026 are
+  in "Business decisions" in `docs/BUSINESS_RULES.md`; build to them:
+  - Incidence: Policy A is the default; Policy B and source-reported incidence are kept. Compare
+    incidence trends only across compatible metric definitions, and flag a definition change instead
+    of drawing it as a trend.
+  - Quotas: never aggregate overlapping groups, and never infer joint quota feasibility from marginal
+    counts alone.
+  - Time: rolling pace and deadlines use elapsed UTC time. Calendar-day reporting and daily buckets use
+    the project's local time zone, handle daylight-saving transitions, and never show a day without
+    an observation as zero delivery.
+  - Vendor capacity stays out of the baseline constant-pace projection. Only explicitly recorded
+    capacity may enter a recovery scenario, with its constraints and assumptions stated.
+- All data is synthetic and must stay labelled as such. No real respondent records.
 
 ## Security rules
 
-- Never print, log, copy or commit the contents of `.env`. Check presence by name only.
+- Never print, log, copy or commit the contents of `.env` or of `.quotapilot/` (operator record,
+  session secret, grant signing key, access code). Check presence by name only. Never read an operator
+  access code into a conversation or a log; tests read it inside the test process. Never accept an
+  access code as a command-line argument or an environment variable, and never set up the product
+  owner's operator access for them: `npm run operator:set-code` is run by the operator, at a hidden
+  prompt in their own terminal.
 - Secrets go to the Gateway through its process environment only (see `scripts/gateway.mjs`), never on
-  a command line, never to the web app, never with a `NEXT_PUBLIC_` prefix.
+  a command line, never to the web app, never with a `NEXT_PUBLIC_` prefix. The Gateway receives the
+  grant **public** key only; the signing key stays with the web server.
 - `.npmrc` may hold only the unauthenticated scoped registry line. Never add tokens to it.
 - `AI_MODE=mock` is the default. No paid model call without the product owner's explicit approval.
-- **No write method may be added to `FieldworkService` until an authorisation boundary exists.** The
-  Gateway has no authentication, listens on all network interfaces, and publishes every public method
-  as an MCP tool. See "Network exposure" in `docs/GRAFTCODE_INTEGRATION.md`.
-- Tests reset the runtime data store to the seed. Never point tests at operational data.
+- GraftCode Gateway 1.5.1 is the retained version. Do not change it, the firewall, or the repository's
+  visibility (private) unless the product owner asks.
+- **The Gateway has no authentication, listens on all network interfaces, and publishes every public
+  method as an MCP tool.** Never describe it as loopback-bound. See "Network exposure" in
+  `docs/GRAFTCODE_INTEGRATION.md`.
+- **Authorisation boundary for changes.** Every method of `FieldworkOperations` must verify a signed,
+  single-use operator grant (`src/auth.js`) bound to the operation and its exact arguments, before it
+  reads or changes anything, and must deny by default. Never add a method that changes data to
+  `FieldworkService`, and never add one anywhere without that check and negative tests for it.
+- **The write gate is never bypassed.** `scripts/gateway.mjs` enables changes only when network
+  isolation of this project's `gg.exe` is verified, a grant verification key exists and `--read-only`
+  was not given. Do not set `QUOTAPILOT_WRITES=enabled` by hand, do not weaken `scripts/lib/network.mjs`,
+  and do not modify firewall settings: the fix is an administrator's decision (`npm run network:check`
+  prints it).
+- The web app requires operator sign-in, a same-origin check and a CSRF token on every Server Action
+  that changes data. Keep the dashboard bound to `127.0.0.1`.
+- Hidden form fields are browser-controlled input. Anything a later request sends back (previewed
+  arguments, identifiers, tokens) is verified on the server before it is trusted. The preview token
+  and the grant use different keys, and both keys stay on the server.
+- Tests run on an isolated test store in a temporary folder, on their own Gateway instance. Never point
+  tests at the demo workspace or at operational data. The reset tool fails closed: keep it that way.
+- The audit trail is a local hash chain. Never describe it as tamper-proof or externally anchored:
+  it cannot detect an administrator rewriting the whole local store.
 - Run `npm run security:scan` before any commit.
-- Do not create a remote, push, or deploy unless the product owner asks.
+- Do not create a remote, push, merge or deploy unless the product owner asks.
 
 ## Working conventions
 
@@ -64,18 +132,24 @@ Current state: **Phase 0 complete** (read-only vertical slice on synthetic data)
   Tailwind 4, server components by default.
 - Stable `data-testid` attributes are part of the test contract; keep them when restyling.
 - Colours: navy / slate / teal. Status is always icon + label, never colour alone.
-- Tests must not be weakened, skipped or retried to go green. A mock-only test is never called an
-  integration test.
-- Ports: Gateway WebSocket 80, Gateway HTTP/MCP 81, dashboard 3000, e2e 3100/3101. Check a port is free
-  before using it and never stop a process this project did not start.
+- Tests must not be weakened, skipped or retried to go green. No arbitrary sleeps. A mock-only or
+  in-process test is never called an integration test. A test that did not run is reported as not run.
+- Ports: Gateway WebSocket 80, Gateway HTTP/MCP 81, dashboard 3000; test Gateway 8090 / 8091, e2e web
+  3100 / 3101. Check a port is free before using it and never stop a process this project did not start.
+- Shell heredocs on this machine drop backslashes: edit files that contain regular expressions or
+  Windows paths with an editor tool, not with an inline shell script.
 
 ## Commands
 
-`npm run dev` · `npm run gateway:start|stop|status` · `npm run graft:sync` · `npm run data:reset` ·
+`npm run dev` · `npm run gateway:start|stop|status` · `npm run graft:sync` · `npm run network:check` ·
+`npm run operator:set-code` · `npm run operator:init` · `npm run demo:reset -- --confirm` · `npm run data:reset` (test stores only) ·
 `npm run test:unit` · `npm run test:integration` · `npm run test:e2e` · `npm run lint` ·
 `npm run typecheck` · `npm run build` · `npm run security:scan` · `npm run verify`
 
-`npm run verify` must pass before work is reported as done.
+`npm run verify` must finish without a failure before work is reported as done. Its outcome is
+**PASSED** (exit 0), **PARTIAL** (exit 2: nothing failed, but the write and persistence test phases
+were blocked because network isolation is not verified) or **FAILED** (exit 1). Report PARTIAL as
+partial: never describe blocked tests as passed.
 
 ## GraftCode's own assistant rules
 

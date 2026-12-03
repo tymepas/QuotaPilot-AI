@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { ProjectTable } from "@/components/ProjectTable";
 import { Card, CardHeader, EmptyState, ErrorPanel, PageHeader } from "@/components/ui";
 import { formatCount, formatDateTime } from "@/lib/format";
@@ -26,7 +27,9 @@ export default async function ProjectsPage() {
     <PageHeader
       title="Project Monitoring"
       description="Every registered fieldwork project with its monitoring baseline, delivery, pace and data freshness. Select a project for its history."
-    />
+    >
+      <Link href="/projects/new" data-testid="register-project-link" className="inline-flex items-center rounded-lg bg-teal-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-teal-800">Register a project for monitoring</Link>
+    </PageHeader>
   );
   if (!result.ok) {
     return <div className="flex flex-col gap-6">{header}<ErrorPanel error={result.error} /></div>;
@@ -35,7 +38,7 @@ export default async function ProjectsPage() {
     return (
       <div className="flex flex-col gap-6">
         {header}
-        <EmptyState title="No projects registered" message="The fieldwork backend answered, but it holds no projects." />
+        <EmptyState title="No projects registered" message="This workspace holds no projects yet. Register a survey that is already in fieldwork to start monitoring it." />
       </div>
     );
   }

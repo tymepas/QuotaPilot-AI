@@ -1,22 +1,33 @@
 import { defineConfig, devices } from "@playwright/test";
 
-// End-to-end tests run against the real stack: a production build of the web app
-// talking to the native GraftCode Gateway through the generated Graft client.
+// End-to-end tests run against the real stack: a production build of the web app talking
+// to the native GraftCode Gateway through the generated Graft client.
 //
-//   desktop       1440x900, the main suite, app on :3100 connected to the live Gateway
-//   mobile        Pixel 7 viewport, responsive checks, same app
+// They are started by `node scripts/run-tests.mjs e2e` (npm run test:e2e), which creates an
+// isolated test store, throw-away operator security material and a separate Gateway
+// instance, and passes their addresses in the environment. The global setup refuses to
+// run without that environment, so these tests never reach the demo workspace.
+//
+// Phase "read-only" (Gateway with changes OFF)
+//   desktop       1440x900: dashboard, project detail, states, operator access, change previews
+//   mobile        Pixel 7 viewport: responsive checks
 //   gateway-down  a second app instance on :3101 pointed at a closed port, for the failure state
+// Phase "writes" (only behind the verified network gate; Gateway with changes ON)
+//   changes       registration, snapshot, CSV import, soft launch decision, stage change
+// Phase "persistence" (Gateway restarted on the same store)
+//   persistence   what was saved is still shown
 //
 // Uses the installed Microsoft Edge, so no browser download is needed.
-// Run with `npm run test:e2e`, which builds the app first.
 
 const APP_PORT = 3100;
 const DOWN_PORT = 3101;
-const GATEWAY_STATUS_URL = `http://127.0.0.1:${process.env.QUOTAPILOT_GATEWAY_HTTP_PORT ?? 81}/status`;
+const PHASE = process.env.QUOTAPILOT_TEST_PHASE ?? "unset";
+const desktop = { viewport: { width: 1440, height: 900 } };
 
 export default defineConfig({
   testDir: "./tests/e2e",
-  outputDir: "./test-results",
+  // One folder per phase: Playwright empties its output folder when a run starts.
+  outputDir: `./test-results/${PHASE}`,
   globalSetup: "./tests/e2e/global-setup.ts",
   fullyParallel: true,
   workers: 2,
@@ -24,7 +35,7 @@ export default defineConfig({
   retries: 0,
   timeout: 30_000,
   expect: { timeout: 10_000 },
-  reporter: [["list"], ["html", { outputFolder: "playwright-report", open: "never" }]],
+  reporter: [["list"], ["html", { outputFolder: `playwright-report/${PHASE}`, open: "never" }]],
   use: {
     channel: "msedge",
     baseURL: `http://127.0.0.1:${APP_PORT}`,
@@ -34,48 +45,31 @@ export default defineConfig({
     navigationTimeout: 20_000,
   },
   projects: [
-    {
-      name: "desktop",
-      testMatch: /(dashboard|project-detail|states)\.spec\.ts/,
-      use: { viewport: { width: 1440, height: 900 } },
-    },
-    {
-      name: "mobile",
-      testMatch: /mobile\.spec\.ts/,
-      use: { ...devices["Pixel 7"], channel: "msedge" },
-    },
-    {
-      name: "gateway-down",
-      testMatch: /gateway-down\.spec\.ts/,
-      use: { viewport: { width: 1440, height: 900 }, baseURL: `http://127.0.0.1:${DOWN_PORT}` },
-    },
+    { name: "desktop", testMatch: /(dashboard|project-detail|states|access|change-previews)\.spec\.ts/, use: desktop },
+    { name: "mobile", testMatch: /mobile\.spec\.ts/, use: { ...devices["Pixel 7"], channel: "msedge" } },
+    { name: "gateway-down", testMatch: /gateway-down\.spec\.ts/, use: { ...desktop, baseURL: `http://127.0.0.1:${DOWN_PORT}` } },
+    // These two change or depend on saved data, so each runs its tests in order, in one worker.
+    { name: "changes", testMatch: /changes\.spec\.ts/, use: desktop, fullyParallel: false },
+    { name: "persistence", testMatch: /persistence\.spec\.ts/, use: desktop, fullyParallel: false },
   ],
   webServer: [
     {
-      // The Gateway. Reused if it is already running; otherwise started here and stopped with the run.
-      name: "gateway",
-      command: "node scripts/gateway.mjs run",
-      url: GATEWAY_STATUS_URL,
-      reuseExistingServer: true,
-      timeout: 150_000,
-      gracefulShutdown: { signal: "SIGTERM", timeout: 5_000 },
-    },
-    {
-      // Ready only when a real generated-Graft call through the Gateway succeeds.
+      // Ready only when a real generated-Graft call through the test Gateway succeeds.
+      // The Gateway address and the security folder come from the runner's environment.
       name: "web",
-      command: `npm run start -w web -- -H 127.0.0.1 -p ${APP_PORT}`,
+      command: `npm run start -w web -- -p ${APP_PORT}`,
       url: `http://127.0.0.1:${APP_PORT}/api/health`,
       reuseExistingServer: false,
       timeout: 150_000,
     },
-    {
+    ...(PHASE === "read-only" ? [{
       // A closed port stands in for a stopped Gateway.
       name: "web-gateway-down",
-      command: `npm run start -w web -- -H 127.0.0.1 -p ${DOWN_PORT}`,
+      command: `npm run start -w web -- -p ${DOWN_PORT}`,
       url: `http://127.0.0.1:${DOWN_PORT}/icon.svg`,
       reuseExistingServer: false,
       timeout: 150_000,
       env: { QUOTAPILOT_GRAFT_HOST: "ws://127.0.0.1:9/ws", QUOTAPILOT_MCP_URL: "http://127.0.0.1:9/mcp" },
-    },
+    }] : []),
   ],
 });

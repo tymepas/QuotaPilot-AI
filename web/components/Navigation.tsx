@@ -1,7 +1,7 @@
 "use client";
 
 import {
-  Bot, FolderKanban, Gauge, LayoutDashboard, LifeBuoy, Menu, MessagesSquare, PieChart, Users, X, type LucideIcon,
+  Bot, ClipboardPlus, FileUp, FolderKanban, Gauge, LayoutDashboard, LifeBuoy, Menu, MessagesSquare, PieChart, Users, X, type LucideIcon,
 } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -17,7 +17,9 @@ interface NavItem {
 /** Modules that work today. */
 const ACTIVE: NavItem[] = [
   { label: "Command Centre", href: "/", icon: LayoutDashboard, match: (p) => p === "/" },
-  { label: "Project Monitoring", href: "/projects", icon: FolderKanban, match: (p) => p.startsWith("/projects") },
+  { label: "Project Monitoring", href: "/projects", icon: FolderKanban, match: (p) => p.startsWith("/projects") && p !== "/projects/new" },
+  { label: "Register Project", href: "/projects/new", icon: ClipboardPlus, match: (p) => p === "/projects/new" },
+  { label: "Import Data", href: "/import", icon: FileUp, match: (p) => p.startsWith("/import") },
 ];
 
 /** Later-phase modules: shown for orientation, clearly not operational, not links. */
@@ -89,7 +91,7 @@ export function Sidebar() {
       <div className="px-1"><Brand /></div>
       <NavList />
       <p className="mt-auto px-3 text-[11px] leading-relaxed text-slate-400">
-        Phase 0 · read-only · synthetic data. QuotaPilot monitors fieldwork; it does not create or launch surveys.
+        Phase 1 · synthetic data. QuotaPilot monitors surveys that are already in fieldwork; it does not create or launch surveys.
       </p>
     </aside>
   );

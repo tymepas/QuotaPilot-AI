@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { screenshotPath } from "./helpers";
+import { canConnect, lanAddresses, screenshotPath } from "./helpers";
 
 // This project runs against a second app instance whose Gateway address is a closed port.
 // The app must say so truthfully and show no figures at all.
@@ -32,6 +32,13 @@ test.describe("Gateway unavailable", () => {
     await page.goto("/projects/QP-2602");
     await expect(page.getByTestId("error-panel")).toHaveAttribute("data-error-kind", "GATEWAY_UNAVAILABLE");
     await expect(page.getByTestId("project-detail")).toHaveCount(0);
+  });
+
+  test("this second web server also listens on the loopback address only", async ({ baseURL }) => {
+    const port = Number(new URL(baseURL ?? "").port);
+    expect(port).toBe(3101);
+    expect(await canConnect("127.0.0.1", port)).toBe(true);
+    for (const address of lanAddresses()) expect(await canConnect(address, port), `reachable on ${address}`).toBe(false);
   });
 
   test("the health endpoint reports the failure with HTTP 503", async ({ request }) => {

@@ -7,27 +7,62 @@
 //   node scripts/gateway.mjs status   report whether it is running and reachable
 //   node scripts/gateway.mjs run      run in the foreground (Ctrl+C stops it)
 //
+// Options
+//   --instance demo|test   demo (default): the workspace instance on ports 80 / 81.
+//                          test: an isolated instance for automated tests, on its own ports,
+//                          pid file and log, always in test runtime mode. It needs
+//                          QUOTAPILOT_DATA_FILE to name a marked, temporary test store.
+//   --read-only            never enable changes on this instance.
+//
+// Runtime mode (QUOTAPILOT_MODE for the demo instance: demo | operational; default demo)
+// is always passed to the backend explicitly, so it never has to guess.
+//
+// Changes (the write surface) are enabled ONLY when all of these hold:
+//   1. inbound access to this gg.exe from other machines is verifiably blocked on every
+//      Windows Firewall profile (the Gateway has no authentication and listens on all
+//      interfaces), and
+//   2. a grant verification key exists (npm run operator:set-code), and
+//   3. --read-only was not given.
+// Otherwise the backend runs read-only and refuses every mutation.
+// QUOTAPILOT_WRITES and QUOTAPILOT_GRANT_PUBLIC_KEY inherited from the shell are discarded:
+// only this decision sets them.
+//
 // Secret handling
 // - GC_PROJECT_KEY is read from the root .env and placed ONLY in the Gateway process
 //   environment. It is never put on a command line and never printed.
-// - Gateway output is masked line by line before it is written to logs/gateway.log.
+// - Gateway output is masked line by line before it is written to the log.
 // - OPENAI_API_KEY is removed from the Gateway's environment: the Gateway does not need it.
+// - The Gateway receives the grant PUBLIC key only. The signing key never leaves the web server.
 
 import { spawn, execFileSync } from "node:child_process";
 import fs from "node:fs";
 import net from "node:net";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { ROOT, LOG_DIR, createMasker, gatewayConfig, readSecret } from "./lib/env.mjs";
+import { ROOT, LOG_DIR, createMasker, gatewayConfig, readSecret, securityDir, setting } from "./lib/env.mjs";
+import { checkIsolation } from "./lib/network.mjs";
+import { readPublicKey } from "./lib/security.mjs";
 
-const config = gatewayConfig();
-const SELF = fileURLToPath(import.meta.url);
-const READY_TIMEOUT_MS = 120_000;
+const argv = process.argv.slice(2);
+const command = argv[0];
+const option = (name) => { const index = argv.indexOf(name); return index >= 0 ? argv[index + 1] : undefined; };
+const instance = option("--instance") ?? "demo";
+const readOnlyRequested = argv.includes("--read-only");
 
 function fail(message, code = 1) {
   console.error(`[gateway] ${message}`);
   process.exit(code);
 }
+
+let config;
+try {
+  config = gatewayConfig(instance);
+} catch (err) {
+  fail(err.message);
+}
+const SELF = fileURLToPath(import.meta.url);
+const READY_TIMEOUT_MS = 120_000;
+const tag = instance === "demo" ? "[gateway]" : `[gateway:${instance}]`;
 
 function isPortListening(port) {
   return new Promise((resolve) => {
@@ -56,7 +91,7 @@ async function mcpReady() {
       headers: { "Content-Type": "application/json", Accept: "application/json, text/event-stream" },
       body: JSON.stringify({
         jsonrpc: "2.0", id: 1, method: "initialize",
-        params: { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "quotapilot-gateway-script", version: "0.1.0" } },
+        params: { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "quotapilot-gateway-script", version: "0.2.0" } },
       }),
       signal: AbortSignal.timeout(5000),
     });
@@ -105,6 +140,37 @@ function tailLog(lines = 25) {
   }
 }
 
+/** Runtime mode and data store of this instance. Explicit, validated, never guessed. */
+function runtimeSettings() {
+  if (instance === "test") {
+    const dataFile = (process.env.QUOTAPILOT_DATA_FILE ?? "").trim();
+    if (!dataFile) fail("The test instance needs QUOTAPILOT_DATA_FILE: an isolated, temporary test store. It never uses the demo workspace.", 4);
+    const resolved = path.resolve(dataFile);
+    if (!fs.existsSync(path.join(path.dirname(resolved), ".quotapilot-test-store"))) {
+      fail("The test store folder has no .quotapilot-test-store marker. Refusing to start a test instance on an unmarked store.", 4);
+    }
+    return { mode: "test", dataFile: resolved, testNow: (process.env.QUOTAPILOT_TEST_NOW ?? "").trim() };
+  }
+  const mode = setting("QUOTAPILOT_MODE", "demo").toLowerCase();
+  if (!["demo", "operational"].includes(mode)) fail(`QUOTAPILOT_MODE must be demo or operational for this instance (found "${mode}"). Use --instance test for test mode.`, 4);
+  const dataFile = (process.env.QUOTAPILOT_DATA_FILE ?? "").trim();
+  return { mode, dataFile: dataFile ? path.resolve(dataFile) : "", testNow: "" };
+}
+
+/** Decides whether this instance may accept changes. Fails closed. */
+function decideWrites() {
+  if (readOnlyRequested || setting("QUOTAPILOT_WRITES", "auto").toLowerCase() === "disabled") {
+    return { enabled: false, reason: "read-only was requested", publicKey: null, isolation: null };
+  }
+  const isolation = checkIsolation(config.exe);
+  if (!isolation.verified) {
+    return { enabled: false, reason: `network isolation is not verified (${isolation.reasons.join(" ")}) Run "npm run network:check" for the remediation.`, publicKey: null, isolation };
+  }
+  const publicKey = readPublicKey(securityDir());
+  if (!publicKey) return { enabled: false, reason: 'no grant verification key was found. Set up operator access first: "npm run operator:set-code".', publicKey: null, isolation };
+  return { enabled: true, reason: "network isolation verified and a grant verification key is present", publicKey, isolation };
+}
+
 // ---------------------------------------------------------------------- run
 async function run() {
   if (!fs.existsSync(config.exe)) {
@@ -115,9 +181,11 @@ async function run() {
   if (key.length < 20) fail("GC_PROJECT_KEY is missing or too short in .env. Copy .env.example to .env and set your GraftCode project key.");
   for (const port of [config.wsPort, config.httpPort]) {
     if (await isPortListening(port)) {
-      fail(`Port ${port} is already in use by another process. Stop that process yourself, or set QUOTAPILOT_GATEWAY_WS_PORT / QUOTAPILOT_GATEWAY_HTTP_PORT to free ports. Nothing was started or stopped.`, 2);
+      fail(`Port ${port} is already in use by another process. Stop that process yourself, or choose free ports (see .env.example). Nothing was started or stopped.`, 2);
     }
   }
+  const runtime = runtimeSettings();
+  const writes = decideWrites();
 
   fs.mkdirSync(LOG_DIR, { recursive: true });
   const mask = createMasker([key, readSecret("OPENAI_API_KEY")]);
@@ -125,7 +193,15 @@ async function run() {
   const args = [`.\\${config.module}`, "--port", String(config.wsPort), "--httpPort", String(config.httpPort), "--gatewayName", config.name];
 
   const env = { ...process.env, GC_PROJECT_KEY: key };
-  delete env.OPENAI_API_KEY;
+  // Nothing inherited from the shell may switch the write surface on, change the clock or redirect the store.
+  for (const name of ["OPENAI_API_KEY", "QUOTAPILOT_WRITES", "QUOTAPILOT_GRANT_PUBLIC_KEY", "QUOTAPILOT_CLOCK", "QUOTAPILOT_TEST_NOW", "QUOTAPILOT_DATA_FILE", "QUOTAPILOT_MODE"]) delete env[name];
+  env.QUOTAPILOT_MODE = runtime.mode;
+  if (runtime.dataFile) env.QUOTAPILOT_DATA_FILE = runtime.dataFile;
+  if (runtime.testNow) env.QUOTAPILOT_TEST_NOW = runtime.testNow;
+  if (writes.enabled) {
+    env.QUOTAPILOT_WRITES = "enabled";
+    env.QUOTAPILOT_GRANT_PUBLIC_KEY = writes.publicKey;
+  }
 
   const child = spawn(config.exe, args, { cwd: ROOT, env, windowsHide: true, stdio: ["ignore", "pipe", "pipe"] });
   const pump = (stream) => {
@@ -149,12 +225,18 @@ async function run() {
       exe: config.exe,
       startTimeUtc: proc ? proc.startTimeUtc : null,
       args: args.join(" "),
+      instance,
+      mode: runtime.mode,
       wsPort: config.wsPort,
       httpPort: config.httpPort,
+      writes: { enabled: writes.enabled, reason: writes.reason },
+      networkIsolationVerified: writes.isolation ? writes.isolation.verified : null,
       runnerPid: process.pid,
     }, null, 2)}\n`);
-    console.log(`[gateway] started pid ${child.pid}: gg.exe ${args.join(" ")}`);
-    console.log(`[gateway] masked log: ${config.logFile}`);
+    console.log(`${tag} started pid ${child.pid}: gg.exe ${args.join(" ")}`);
+    console.log(`${tag} runtime mode: ${runtime.mode}`);
+    console.log(`${tag} changes: ${writes.enabled ? "ENABLED" : "DISABLED (read-only)"} - ${writes.reason}`);
+    console.log(`${tag} masked log: ${config.logFile}`);
   });
   child.once("error", (err) => fail(`Could not start gg.exe: ${err.message}`));
 
@@ -167,7 +249,7 @@ async function run() {
     log.end(`[launcher] gg.exe exited with code ${code}\n`);
     const info = readPidFile();
     if (info && info.pid === child.pid) fs.rmSync(config.pidFile, { force: true });
-    console.log(`[gateway] gg.exe exited with code ${code}`);
+    console.log(`${tag} gg.exe exited with code ${code}`);
     process.exit(code ?? 0);
   });
 }
@@ -175,11 +257,13 @@ async function run() {
 // -------------------------------------------------------------------- start
 async function start() {
   if (runningGateway() && (await httpOk(config.statusUrl))) {
-    console.log(`[gateway] already running (pid ${readPidFile().pid}). MCP: ${config.mcpUrl}`);
+    const info = readPidFile();
+    console.log(`${tag} already running (pid ${info.pid}, mode ${info.mode ?? "unknown"}, changes ${info.writes?.enabled ? "enabled" : "disabled"}). MCP: ${config.mcpUrl}`);
     return;
   }
   fs.mkdirSync(LOG_DIR, { recursive: true });
-  const runner = spawn(process.execPath, [SELF, "run"], { cwd: ROOT, detached: true, windowsHide: true, stdio: "ignore" });
+  const passThrough = ["--instance", instance, ...(readOnlyRequested ? ["--read-only"] : [])];
+  const runner = spawn(process.execPath, [SELF, "run", ...passThrough], { cwd: ROOT, detached: true, windowsHide: true, stdio: "ignore" });
   runner.unref();
   let exited = null;
   runner.once("exit", (code) => { exited = code; });
@@ -187,12 +271,16 @@ async function start() {
   const deadline = Date.now() + READY_TIMEOUT_MS;
   while (Date.now() < deadline) {
     if (exited !== null) {
-      const hint = exited === 2 ? "A required port is in use by another process." : "See the log tail below.";
+      const hint = exited === 2 ? "A required port is in use by another process."
+        : exited === 4 ? "The runtime mode or data store setting was refused. Run the same command with \"run\" instead of \"start\" to see why."
+          : "See the log tail below.";
       fail(`Gateway did not start (launcher exit code ${exited}). ${hint}\n${tailLog()}`);
     }
     if ((await httpOk(config.statusUrl)) && (await mcpReady()) && runningGateway()) {
-      console.log(`[gateway] ready (pid ${readPidFile().pid})`);
-      console.log(`[gateway] WebSocket ${config.wsUrl} | MCP ${config.mcpUrl} | Vision ${config.visionUrl}`);
+      const info = readPidFile();
+      console.log(`${tag} ready (pid ${info.pid})`);
+      console.log(`${tag} WebSocket ${config.wsUrl} | MCP ${config.mcpUrl} | Vision ${config.visionUrl}`);
+      console.log(`${tag} runtime mode: ${info.mode} | changes: ${info.writes?.enabled ? "ENABLED" : "DISABLED (read-only)"} - ${info.writes?.reason ?? ""}`);
       return;
     }
     await new Promise((resolve) => setTimeout(resolve, 1000));
@@ -203,11 +291,11 @@ async function start() {
 // --------------------------------------------------------------------- stop
 async function stop() {
   const info = readPidFile();
-  if (!info) { console.log("[gateway] no pid file; nothing to stop."); return; }
+  if (!info) { console.log(`${tag} no pid file; nothing to stop.`); return; }
   const proc = describeProcess(info.pid);
   if (!proc) {
     fs.rmSync(config.pidFile, { force: true });
-    console.log(`[gateway] process ${info.pid} is not running; removed the stale pid file.`);
+    console.log(`${tag} process ${info.pid} is not running; removed the stale pid file.`);
     return;
   }
   const samePath = proc.path.toLowerCase() === String(info.exe).toLowerCase();
@@ -220,7 +308,7 @@ async function stop() {
   while (Date.now() < deadline && describeProcess(info.pid)) await new Promise((resolve) => setTimeout(resolve, 300));
   if (describeProcess(info.pid)) fail(`Gateway pid ${info.pid} did not exit within 15s.`);
   fs.rmSync(config.pidFile, { force: true });
-  console.log(`[gateway] stopped pid ${info.pid}.`);
+  console.log(`${tag} stopped pid ${info.pid}.`);
 }
 
 // ------------------------------------------------------------------- status
@@ -229,8 +317,12 @@ async function status() {
   const reachable = await httpOk(config.statusUrl);
   const mcp = reachable && (await mcpReady());
   console.log(JSON.stringify({
+    instance,
     running: Boolean(info),
     pid: info ? info.pid : null,
+    mode: info ? info.mode ?? null : null,
+    changesEnabled: info ? Boolean(info.writes?.enabled) : null,
+    changesNote: info ? info.writes?.reason ?? null : null,
     statusEndpoint: reachable,
     mcpEndpoint: mcp,
     wsUrl: config.wsUrl,
@@ -241,7 +333,6 @@ async function status() {
   if (!(info && reachable && mcp)) process.exitCode = 1;
 }
 
-const command = process.argv[2];
 const commands = { run, start, stop, status };
-if (!commands[command]) fail("Usage: node scripts/gateway.mjs <start|stop|status|run>");
+if (!commands[command]) fail("Usage: node scripts/gateway.mjs <start|stop|status|run> [--instance demo|test] [--read-only]");
 await commands[command]();

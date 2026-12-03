@@ -50,7 +50,10 @@ test.describe("Project detail", () => {
     await expect(page.getByTestId("detail-observed-pace")).toHaveText("40.3/day");
     await expect(page.getByTestId("detail-shortfall")).toHaveText("231");
     await expect(page.getByTestId("risk-reasons")).toContainText("231 completes short at the deadline (28.9% of target)");
-    await expect(page.getByText("Illustrative constant-pace estimate, not a forecast or guarantee.")).toBeVisible();
+    // The projection is labelled as illustrative in the card heading and again in its assumptions.
+    await expect(page.getByText("Projection is an illustrative constant-pace estimate, not a forecast or guarantee.")).toBeVisible();
+    await expect(page.getByText("Illustrative constant-pace estimate, not a forecast or guarantee.", { exact: true })).toBeVisible();
+    await expect(page.getByTestId("pace-scope")).toHaveAttribute("data-scope", "FULL_LAUNCH_ONLY");
     await page.screenshot({ path: screenshotPath("desktop-project-detail"), fullPage: true });
   });
 
@@ -85,13 +88,103 @@ test.describe("Project detail", () => {
     await expect(page.getByTestId("quota-not-tracked")).toBeVisible();
   });
 
-  test("quota cells of the single tracked dimension show the backend's figures", async ({ page }) => {
+  test("quota cells show the backend's figures, group by group", async ({ page }) => {
     await page.goto("/projects/QP-2604");
-    const lagging = page.getByTestId("quota-cell-A55P");
+    const ageBand = page.getByTestId("quota-group-age-band");
+    await expect(ageBand).toHaveAttribute("data-kind", "MARGINAL");
+    await expect(ageBand.getByTestId("quota-group-kind")).toHaveText("Marginal: Age band");
+    await expect(ageBand.locator("li")).toHaveCount(3);
+    const lagging = ageBand.getByTestId("quota-cell-A55P");
     await expect(lagging).toContainText("102 / 240");
     await expect(lagging).toContainText("42.5%");
     await expect(lagging).toContainText("28.1 points behind overall completion");
-    await expect(page.getByTestId("quota-cells").locator("li")).toHaveCount(3);
+    // This group is exclusive and exhaustive, so it is reconciled with the project total.
+    await expect(ageBand.getByTestId("quota-reconciliation")).toHaveAttribute("data-applicable", "true");
+    await expect(ageBand.getByTestId("quota-reconciliation")).toContainText("cell targets sum to the project target (1,200)");
+    await expect(ageBand.getByTestId("quota-reconciliation")).toContainText("cell completes sum to the project's net valid completes (847)");
+
+    // A second group over the same respondents overlaps the first. It stands alone, is not
+    // reconciled, and nothing on the page totals cells across the two groups.
+    const metro = page.getByTestId("quota-group-metro");
+    await expect(metro.locator("li")).toHaveCount(1);
+    await expect(metro.getByTestId("quota-cell-METRO")).toContainText("520 / 700");
+    await expect(metro.getByTestId("quota-cell-METRO")).toContainText("Soft");
+    await expect(metro.getByTestId("quota-reconciliation")).toHaveAttribute("data-applicable", "false");
+    await expect(page.getByTestId("quota-cells")).not.toContainText("1,367"); // 847 + 520
+    await expect(page.getByTestId("quota-cells")).not.toContainText("1,900"); // 1,200 + 700
+  });
+
+  test("marginal and interlocked groups over the same respondents are shown separately", async ({ page }) => {
+    const perf = await backend<{ quota: { groups: Array<{ groupId: string; kind: string; cells: Array<{ cellId: string; netValidCompletes: number; target: number }> }> } }>("getProjectPerformance", { projectId: "QP-2601" });
+    await page.goto("/projects/QP-2601");
+    await expect(page.getByTestId("quota-group-gender")).toHaveAttribute("data-kind", "MARGINAL");
+    const interlocked = page.getByTestId("quota-group-gender-age");
+    await expect(interlocked).toHaveAttribute("data-kind", "INTERLOCKED");
+    await expect(interlocked.getByTestId("quota-group-kind")).toHaveText("Interlocked: Gender × Age");
+    for (const group of perf.quota.groups) {
+      for (const cell of group.cells) {
+        await expect(page.getByTestId(`quota-group-${group.groupId}`).getByTestId(`quota-cell-${cell.cellId}`))
+          .toContainText(`${count(cell.netValidCompletes)} / ${count(cell.target)}`);
+      }
+    }
+    await expect(interlocked.getByTestId("quota-cell-F_18_44")).toContainText("168 / 260");
+    // Each group reconciles to 635 on its own; the two are never added together.
+    await expect(page.getByTestId("quota-cells")).not.toContainText("1,270");
+    await page.screenshot({ path: screenshotPath("desktop-quota-groups"), fullPage: true });
+  });
+
+  test("vendor figures and stated capacity are the backend's, and unknown stays unknown", async ({ page }) => {
+    await page.goto("/projects/QP-2602");
+    const panel = page.getByTestId("vendor-panel");
+    const first = panel.getByTestId("vendor-row-VN-101");
+    await expect(first).toContainText("Panelwise Global");
+    await expect(first.locator("td").nth(0)).toHaveText("500");
+    await expect(first.locator("td").nth(4)).toHaveText("304");
+    await expect(first.locator("td").nth(5)).toHaveText("3.2%");
+    // A vendor with a capacity request but no allocation figure and no observation: not zero.
+    const unknown = panel.getByTestId("vendor-row-VN-104");
+    await expect(unknown.locator("td").nth(0)).toHaveText("Not reported");
+    await expect(unknown).toContainText("No observation reported for this vendor yet.");
+    await expect(panel.getByTestId("vendor-capacity")).toContainText("120 additional valid completes confirmed");
+    await expect(panel.getByTestId("vendor-capacity")).toContainText("80 stated but unconfirmed");
+    await expect(panel.getByTestId("vendor-capacity")).toContainText("1 request with no answer yet");
+    await expect(panel.getByTestId("commitment-CM-2602-01")).toHaveAttribute("data-status", "CONFIRMED");
+    await expect(panel.getByTestId("commitment-CM-2602-03")).toHaveAttribute("data-status", "UNKNOWN");
+    await expect(panel.getByTestId("commitment-CM-2602-03")).toContainText("volume not stated");
+
+    await page.goto("/projects/QP-2603");
+    await expect(page.getByTestId("vendors-not-tracked")).toBeVisible();
+    await expect(page.getByTestId("vendor-panel")).toHaveCount(0);
+  });
+
+  test("data availability names what is reported, not reported and not tracked", async ({ page }) => {
+    await page.goto("/projects/QP-2606");
+    await expect(page.getByTestId("availability-projectSnapshots")).toHaveAttribute("data-status", "AVAILABLE");
+    await expect(page.getByTestId("availability-loi")).toHaveAttribute("data-status", "NOT_REPORTED");
+    await expect(page.getByTestId("availability-quota")).toHaveAttribute("data-status", "NOT_TRACKED");
+    await expect(page.getByTestId("availability-vendor")).toHaveAttribute("data-status", "NOT_TRACKED");
+    // Status is a label, never colour alone.
+    await expect(page.getByTestId("availability-loi")).toContainText("Not reported");
+    await expect(page.getByTestId("availability-quota")).toContainText("Not tracked");
+
+    await page.goto("/projects/QP-2603");
+    await expect(page.getByTestId("availability-financials")).toHaveAttribute("data-status", "NOT_PROVIDED");
+  });
+
+  test("times are stored in UTC and also shown in the project's time zone", async ({ page }) => {
+    await page.goto("/projects/QP-2604");
+    await expect(page.getByTestId("detail-deadline")).toHaveText("8 Dec 2026, 18:00 UTC");
+    await expect(page.getByTestId("detail-deadline-local")).toContainText("8 Dec 2026, 23:30");
+    await expect(page.getByText("Also shown in the project's time zone, Asia/Kolkata.")).toBeVisible();
+    await expect(page.getByTestId("freshness-policy")).toContainText("A new snapshot is expected every");
+
+    // The time a figure was observed at source and the time it was recorded here are separate columns.
+    const row = page.getByTestId("snapshot-table").locator("tbody tr").last();
+    await expect(row.getByTestId("snapshot-observed-at")).toHaveText("3 Dec 2026, 05:00 UTC");
+    await expect(row.getByTestId("snapshot-recorded-at")).toHaveText(/\d{1,2} \w{3} 2026, \d{2}:\d{2} UTC/);
+    await expect(row).toHaveAttribute("data-status", "ACTIVE");
+    // Nothing has been changed in this workspace during the read-only phase.
+    await expect(page.getByTestId("audit-empty")).toBeVisible();
   });
 
   test("completed project shows over-delivery and no live-delivery figures", async ({ page }) => {

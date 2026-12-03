@@ -10,8 +10,12 @@ playwright-report/
 test-results/
 coverage/
 
-# Runtime data store (rebuilt from the committed seed by `npm run data:reset`)
-services/fieldwork/data/fieldwork.json
+# Runtime data stores, their backups, locks and temporary files (the committed seed is data/seed.json)
+services/fieldwork/data/*
+!services/fieldwork/data/seed.json
+
+# Local security material: operator record, session secret, grant signing keys
+.quotapilot/
 
 # Build and tool output
 *.tsbuildinfo
@@ -21,3 +25,7 @@ blob-report/
 
 # Local, per-user tool settings
 .claude/settings.local.json
+
+# Written and re-added by `next dev` (node_modules/next/dist/server/lib/generate-agent-files.js).
+# A generated notice for coding agents, not project guidance: the project's own rules are in CLAUDE.md.
+web/AGENTS.md
