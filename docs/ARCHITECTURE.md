@@ -399,6 +399,6 @@ and a `noindex` tag rather than a 404 status. This is Next.js behaviour and acce
 
 A database, user accounts and roles, authentication or TLS on the Gateway itself, connectors to
 survey or sample platforms (data enters by form or CSV only), real (non-synthetic) data, an
-externally anchored audit log, the recovery engine, the AI copilot (no model call is made;
+externally anchored audit log, recording or executing recovery actions (Phase 2 built a read-only recovery simulator; see [PHASE2_ANALYTICS.md](PHASE2_ANALYTICS.md)), the AI copilot (no model call is made;
 `AI_MODE=mock`), the modules shown as planned in the navigation, deployment. See
 [DEVELOPMENT_PROGRESS.md](DEVELOPMENT_PROGRESS.md).

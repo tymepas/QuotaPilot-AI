@@ -11,8 +11,10 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { ZodType } from "zod";
 import { createHarness, registration } from "../../services/fieldwork/tests/helpers/harness.js";
 import {
-  auditTrailSchema, healthSchema, importTemplateSchema, importTemplatesSchema, metaSchema, performanceSchema, portfolioSchema, previewSchema,
-  projectDetailsSchema, projectListSchema, registrationOptionsSchema, savedSchema, snapshotListSchema, validationDetailsSchema, vendorsSchema,
+  auditTrailSchema, deliveryForecastSchema, healthSchema, importTemplateSchema, importTemplatesSchema, metaSchema, performanceSchema, portfolioIntelligenceSchema,
+  portfolioSchema, portfolioVendorsSchema, previewSchema, projectDetailsSchema, projectListSchema, qualityIntelligenceSchema, quotaIntelligenceSchema,
+  recoveryOptionsSchema, registrationOptionsSchema, savedSchema, simulationSchema, snapshotListSchema, surveyPerformanceSchema, validationDetailsSchema,
+  vendorIntelligenceSchema, vendorsSchema,
 } from "../../web/lib/schemas";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -51,7 +53,30 @@ function everyReadConforms(projectIds: string[]): void {
     conforms(`getProjectSnapshots ${projectId}`, h.read("getProjectSnapshots", projectId), snapshotListSchema);
     conforms(`getProjectVendors ${projectId}`, h.read("getProjectVendors", projectId), vendorsSchema);
     conforms(`getAuditTrail ${projectId}`, h.read("getAuditTrail", projectId), auditTrailSchema);
+    // Phase 2 analytics and recovery simulation.
+    conforms(`getSurveyPerformance ${projectId}`, h.read("getSurveyPerformance", projectId), surveyPerformanceSchema);
+    conforms(`getQuotaIntelligence ${projectId}`, h.read("getQuotaIntelligence", projectId), quotaIntelligenceSchema);
+    conforms(`getVendorIntelligence ${projectId}`, h.read("getVendorIntelligence", projectId), vendorIntelligenceSchema);
+    conforms(`getQualityIntelligence ${projectId}`, h.read("getQualityIntelligence", projectId), qualityIntelligenceSchema);
+    conforms(`getDeliveryForecast ${projectId}`, h.read("getDeliveryForecast", projectId), deliveryForecastSchema);
+    const options = conforms(`getRecoveryOptions ${projectId}`, h.read("getRecoveryOptions", projectId), recoveryOptionsSchema);
+    for (const candidate of options.candidates) {
+      if (!candidate.scenario) continue;
+      conforms(`simulateRecoveryScenario ${projectId} ${candidate.candidateId}`, h.read("simulateRecoveryScenario", JSON.stringify(candidate.scenario)), simulationSchema);
+    }
   }
+  conforms("getPortfolioIntelligence {}", h.read("getPortfolioIntelligence", "{}"), portfolioIntelligenceSchema);
+  conforms("getPortfolioIntelligence filtered", h.read("getPortfolioIntelligence", JSON.stringify({ market: "United States", sort: "deadlineAt", direction: "DESC" })), portfolioIntelligenceSchema);
+  conforms("getVendorIntelligence ALL", h.read("getVendorIntelligence", "ALL"), portfolioVendorsSchema);
+  // Every recovery action type, a budget and constraint violations together.
+  conforms("simulateRecoveryScenario all actions", h.read("simulateRecoveryScenario", JSON.stringify({
+    projectId: "QP-2604", availableBudget: 100, budgetCurrency: "INR",
+    actions: [
+      { type: "USE_COMMITMENT", commitmentId: "CM-2604-01", completes: 70 }, { type: "USE_COMMITMENT", commitmentId: "CM-2604-02" },
+      { type: "REQUEST_ADDITIONAL", vendorId: "VN-101", completes: 20, quotaCellId: "A55P", cpi: 150, currency: "INR", cpiBasis: "GROSS_COMPLETE" },
+      { type: "EXTEND_DEADLINE", hours: 24 }, { type: "RELAX_QUOTA", cellId: "A55P", newTarget: 200 },
+    ],
+  })), simulationSchema);
 }
 
 beforeAll(() => {

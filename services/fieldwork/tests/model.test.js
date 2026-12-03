@@ -461,7 +461,7 @@ describe('normaliseAllocationInput', () => {
   const minimal = { vendorId: 'VN-901', vendorName: 'Example Panel One', projectId: 'QP-2701' };
   it('defaults to ACTIVE and keeps an unstated allocation size unknown', () => {
     expect(normaliseAllocationInput(minimal)).toEqual({
-      allocation: { vendorId: 'VN-901', vendorName: 'Example Panel One', projectId: 'QP-2701', allocatedCompletes: null, cpi: null, currency: null, status: 'ACTIVE' },
+      allocation: { vendorId: 'VN-901', vendorName: 'Example Panel One', projectId: 'QP-2701', allocatedCompletes: null, cpi: null, currency: null, cpiBasis: null, status: 'ACTIVE' },
       errors: [],
     });
     expect(normaliseAllocationInput({ ...minimal, allocatedCompletes: '0', status: 'paused' }).allocation).toMatchObject({ allocatedCompletes: 0, status: 'PAUSED' });
@@ -482,7 +482,7 @@ describe('normaliseCommitmentInput', () => {
     expect(normaliseCommitmentInput(minimal)).toEqual({
       commitment: {
         commitmentId: 'CM-2701-01', vendorId: 'VN-901', projectId: 'QP-2701', quotaCellId: null, additionalValidCompletes: null, deliverBy: null,
-        cpi: null, currency: null, status: 'UNKNOWN', sourceNote: null, updatedAt: '2026-12-03T07:00:00Z',
+        cpi: null, currency: null, cpiBasis: null, capacityBasis: null, status: 'UNKNOWN', sourceNote: null, updatedAt: '2026-12-03T07:00:00Z',
       },
       errors: [],
     });

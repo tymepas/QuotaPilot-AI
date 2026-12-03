@@ -212,7 +212,16 @@ function acquireLock(lockFile) {
       fs.closeSync(fd);
       return;
     } catch (err) {
-      if (!err || /** @type {any} */ (err).code !== 'EEXIST') {
+      const code = err && /** @type {any} */ (err).code;
+      // On Windows, creating the lock while another writer is deleting it fails for a moment
+      // with EPERM, EACCES or EBUSY ("delete pending"). That is contention, not an unwritable
+      // store: wait and retry. Only if it persists until the deadline is the store unwritable.
+      if (code === 'EPERM' || code === 'EACCES' || code === 'EBUSY') {
+        if (Date.now() > deadline) throw new ServiceError('STORE_UNAVAILABLE', 'The fieldwork data store is not writable.');
+        sleepSync(25);
+        continue;
+      }
+      if (code !== 'EEXIST') {
         throw new ServiceError('STORE_UNAVAILABLE', 'The fieldwork data store is not writable.');
       }
       try {

@@ -9,7 +9,8 @@ import { defineConfig, devices } from "@playwright/test";
 // run without that environment, so these tests never reach the demo workspace.
 //
 // Phase "read-only" (Gateway with changes OFF)
-//   desktop       1440x900: dashboard, project detail, states, operator access, change previews
+//   desktop       1440x900: dashboard, project detail, states, operator access, change previews,
+//                 Phase 2 analytical views and the recovery simulator
 //   mobile        Pixel 7 viewport: responsive checks
 //   gateway-down  a second app instance on :3101 pointed at a closed port, for the failure state
 // Phase "writes" (only behind the verified network gate; Gateway with changes ON)
@@ -45,7 +46,7 @@ export default defineConfig({
     navigationTimeout: 20_000,
   },
   projects: [
-    { name: "desktop", testMatch: /(dashboard|project-detail|states|access|change-previews)\.spec\.ts/, use: desktop },
+    { name: "desktop", testMatch: /(dashboard|project-detail|states|access|change-previews|analytics|recovery)\.spec\.ts/, use: desktop },
     { name: "mobile", testMatch: /mobile\.spec\.ts/, use: { ...devices["Pixel 7"], channel: "msedge" } },
     { name: "gateway-down", testMatch: /gateway-down\.spec\.ts/, use: { ...desktop, baseURL: `http://127.0.0.1:${DOWN_PORT}` } },
     // These two change or depend on saved data, so each runs its tests in order, in one worker.

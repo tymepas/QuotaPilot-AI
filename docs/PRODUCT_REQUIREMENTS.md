@@ -34,13 +34,13 @@ cell, a batch of quality rejections, or data that quietly stopped updating are f
 
 | # | Module | Purpose | Status after Phase 1 |
 |---|---|---|---|
-| 1 | Command Centre | Portfolio view: what needs attention now | **Implemented** |
+| 1 | Command Centre | Portfolio view: what needs attention now | **Implemented**; Phase 2 adds operational KPIs with reporting coverage and a rule-based attention queue |
 | 2 | Project Monitoring | One project's delivery, pace, risk and history; registration, snapshots, CSV import, soft launch review, stage changes | **Implemented**. Saving changes is gated behind verified network isolation and operator access, and was verified through a real Gateway |
-| 3 | Survey Performance | Incidence, LOI, drop-out and quality trends | Planned (basic figures shown on project detail) |
-| 4 | Quota Intelligence | Quota structure, lagging cells, feasibility | Planned (marginal and interlocked quota groups are stored and shown per project) |
-| 5 | Vendor Intelligence | Supplier delivery, quality and capacity | Planned (vendor allocations, observations and stated capacity are stored and shown per project) |
-| 6 | Recovery Engine | Options to recover a project at risk | Planned |
-| 7 | AI Fieldwork Copilot | Natural-language questions and actions over MCP tools | Planned (19 MCP tools exist and are verified; an agent cannot change data without an operator grant) |
+| 3 | Survey Performance | Incidence, LOI, drop-out and quality trends | **Implemented in Phase 2** (project tab: traffic outcomes, incidence windows, LOI, intervals, local calendar days, checkpoints) |
+| 4 | Quota Intelligence | Quota structure, lagging cells, feasibility | **Implemented in Phase 2** (cell pace and projection, hard/soft, matrix, joint feasibility, outstanding hard requirements) |
+| 5 | Vendor Intelligence | Supplier delivery, quality and capacity | **Implemented in Phase 2** (project comparison with denominators and coverage; portfolio vendor overview) |
+| 6 | Recovery Engine | Options to recover a project at risk | **Implemented in Phase 2** as a read-only deterministic simulator with candidate scenarios; recording approved actions is Phase 3 |
+| 7 | AI Fieldwork Copilot | Natural-language questions and actions over MCP tools | Planned (27 MCP tools exist and are verified, 8 of them analytical; an agent cannot change data without an operator grant) |
 | 8 | Communication and Action Centre | Draft client and vendor updates, action log | Planned |
 
 ## Phase 0 requirements and their status

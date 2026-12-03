@@ -16,24 +16,26 @@ import {
   SOURCE_LABELS, STAGE_LABELS, UNKNOWN,
 } from "@/lib/format";
 import { BackendError, toErrorView, type ErrorView } from "@/lib/server/errors";
-import { getAuditTrail, getProjectDetails, getProjectSnapshots, getProjectVendors } from "@/lib/server/fieldwork";
+import { getAuditTrail, getDeliveryForecast, getProjectDetails, getProjectSnapshots, getProjectVendors } from "@/lib/server/fieldwork";
+import { ForecastCard } from "@/components/analytics/ForecastCard";
+import { ProjectTabs } from "@/components/analytics/common";
 import { changeAvailability } from "@/lib/server/guard";
 import { csrfTokenFor, getSession } from "@/lib/server/session";
-import type { AuditTrail, Performance, Project, RiskReason, Snapshot, VendorsView } from "@/lib/schemas";
+import type { AuditTrail, DeliveryForecast, Performance, Project, RiskReason, Snapshot, VendorsView } from "@/lib/schemas";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Project" };
 
 type Loaded =
-  | { ok: true; project: Project; performance: Performance; snapshots: Snapshot[]; vendors: VendorsView; audit: AuditTrail }
+  | { ok: true; project: Project; performance: Performance; snapshots: Snapshot[]; vendors: VendorsView; audit: AuditTrail; forecast: DeliveryForecast }
   | { ok: false; notFound: boolean; error: ErrorView };
 
 async function load(projectId: string): Promise<Loaded> {
   try {
-    const [details, history, vendors, audit] = await Promise.all([
-      getProjectDetails(projectId), getProjectSnapshots(projectId), getProjectVendors(projectId), getAuditTrail(projectId),
+    const [details, history, vendors, audit, forecast] = await Promise.all([
+      getProjectDetails(projectId), getProjectSnapshots(projectId), getProjectVendors(projectId), getAuditTrail(projectId), getDeliveryForecast(projectId),
     ]);
-    return { ok: true, project: details.data.project, performance: details.data.performance, snapshots: history.data.snapshots, vendors: vendors.data, audit: audit.data };
+    return { ok: true, project: details.data.project, performance: details.data.performance, snapshots: history.data.snapshots, vendors: vendors.data, audit: audit.data, forecast: forecast.data };
   } catch (err) {
     const missing = err instanceof BackendError && (err.code === "NOT_FOUND" || err.code === "INVALID_INPUT");
     return { ok: false, notFound: missing, error: toErrorView(err) };
@@ -86,7 +88,7 @@ export default async function ProjectDetailPage({ params }: { params: Promise<{ 
     );
   }
 
-  const { project, performance, snapshots, vendors, audit } = result;
+  const { project, performance, snapshots, vendors, audit, forecast } = result;
   const { observed, pace, projection, schedule, freshness, incidence, quota, risk, quality, overDelivery, softLaunch } = performance;
   const closed = project.fieldworkStage === "COMPLETED";
   const hasProjection = projection.kind === "BASELINE_CONSTANT_PACE";
@@ -134,6 +136,10 @@ export default async function ProjectDetailPage({ params }: { params: Promise<{ 
           </div>
         </div>
       </PageHeader>
+
+      <ProjectTabs projectId={project.projectId} active="overview" />
+
+      <ForecastCard forecast={forecast} />
 
       <Card>
         <CardHeader

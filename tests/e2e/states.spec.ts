@@ -121,8 +121,8 @@ test.describe("Loading, empty-result and client failure states", () => {
     expect(body.graft.remotePid).not.toBe(body.webServer.pid);
     expect(body.graft.remoteNodeVersion).toMatch(/^v22\./);
     expect(body.mcp.ok).toBe(true);
-    expect(body.mcp.toolCount).toBe(19);
-    expect(body.mcp.tools).toEqual(expect.arrayContaining(["getPortfolioOverview", "getProjectDetails", "getProjectVendors", "getAuditTrail", "previewSnapshot", "registerProject", "importCsv"]));
+    expect(body.mcp.toolCount).toBe(27);
+    expect(body.mcp.tools).toEqual(expect.arrayContaining(["getPortfolioOverview", "getProjectDetails", "getProjectVendors", "getAuditTrail", "previewSnapshot", "registerProject", "importCsv", "getPortfolioIntelligence", "simulateRecoveryScenario"]));
     expect(body.graft.clockMode).toBe("TEST_CLOCK");
     const text = JSON.stringify(body);
     expect(text).not.toMatch(/eyJ[A-Za-z0-9_-]{8,}\./);

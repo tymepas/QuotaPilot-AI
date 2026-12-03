@@ -1,7 +1,7 @@
 # Development progress
 
-Last updated: 3 December 2026 (Phase 1 accepted by the product owner, committed and pushed on its
-feature branch, pull request open; a review finding on the preview-to-confirm step fixed and verified;
+Last updated: 3 December 2026 (Phase 1 merged into `main`; Phase 2 provisionally accepted, corrected
+for the acceptance decisions, verified, committed and pushed on `feature/phase-2-analytics-recovery`;
 not merged).
 
 States used here, each a separate fact:
@@ -12,6 +12,7 @@ States used here, each a separate fact:
 - **Blocked**: implemented, with tests written, but the tests could not be run. The reason is stated.
 - **Committed**: recorded in a Git commit.
 - **Pushed**: on a remote.
+- **Merged**: part of `main`.
 - **Deployed**: running somewhere other than this machine.
 
 Only claims with evidence are made. Where something was not done or not run, it says so.
@@ -21,8 +22,9 @@ Only claims with evidence are made. Where something was not done or not run, it 
 | Phase | Status |
 |---|---|
 | 0: read-only vertical slice | Implemented, Tested, Committed (`910a401` on `main`), Pushed to the private repository's `main`. Not deployed |
-| 1: fieldwork intelligence and guarded write path | Implemented and Tested, including saving changes and persistence through a real Gateway. **Accepted by the product owner on 3 December 2026.** Committed on `feature/phase-1-fieldwork-intelligence` as `feat: implement secure fieldwork ingestion and deterministic intelligence`, followed by `fix: bind fieldwork confirmations to authorised previews` (run `git log` for the hashes), and Pushed to that branch of the private repository. Pull request 1 into `main` is open. Not merged into `main`, not deployed |
-| 2 to 4 | Planned, nothing implemented |
+| 1: fieldwork intelligence and guarded write path | Implemented, Tested, **Accepted** (3 December 2026), Committed (`ca3d58b`, then the verified tree `60a2d0b`), Pushed, and **Merged into `main`** through pull request 1 (merge commit `07f1fcd`; the merged tree is identical to the verified `60a2d0b` tree). Not deployed |
+| 2: analytics and recovery engine | Implemented, Tested, **provisionally Accepted** (3 December 2026), Committed on `feature/phase-2-analytics-recovery` (branched from `07f1fcd`) as `feat: implement advanced fieldwork analytics and recovery simulation` and Pushed to that branch. **Not merged, not deployed.** See "Phase 2" below and [PHASE2_ANALYTICS.md](PHASE2_ANALYTICS.md) |
+| 3 and 4 | Planned, nothing implemented |
 
 **Overall Phase 1 status: COMPLETE and accepted, with two stated limits.** `npm run verify` ends
 `VERIFY PASSED` (exit code 0) with every phase run: 1,006 unit tests, 81 integration tests against the
@@ -37,6 +39,98 @@ began; only documentation was edited afterwards. The limits are not test failure
    demo instance the product owner set up operator access on 3 December 2026 and the Gateway reports
    changes enabled, but the demo workspace is still at revision 0: no change has been saved there yet.
    The project never reads or handles the operator's access code.
+
+## Phase 2: analytics and recovery engine (branch `feature/phase-2-analytics-recovery`)
+
+**Status: COMPLETE and provisionally accepted on 3 December 2026; Committed and Pushed to the feature
+branch; not merged, not deployed.** Starting point: `main` at `07f1fcd`, identical to the
+verified Phase 1 tree `60a2d0b`; the working tree was clean. Definitions, formulas, constraints,
+fixtures and contracts: [PHASE2_ANALYTICS.md](PHASE2_ANALYTICS.md).
+
+| Area | Implemented | Tested | Evidence |
+|---|---|---|---|
+| Portfolio command centre: backend-applied filters, sorting and search; KPIs with reporting coverage; rule-based attention queue | Yes | Yes | `analytics.test.js`, `tests/integration/analytics.test.ts`, `tests/e2e/analytics.spec.ts` |
+| Survey performance: traffic outcomes, incidence windows and definition breaks, LOI, intervals, local calendar days (DST), checkpoints, findings with hypotheses | Yes | Yes | `analytics.test.js`, `tzrules.test.js` (rules compared with ICU), `analytics.spec.ts` |
+| Quota intelligence: cell pace and projection, hard/soft, matrix, joint feasibility, outstanding hard requirements, reopened cells | Yes | Yes | same |
+| Vendor intelligence (project and portfolio), quality and replacement, explainable forecast | Yes | Yes | same |
+| Recovery engine: strict scenario input, evidence tiers, capacity/timing/overlap/incrementality checks, cost by declared CPI basis, budget, approvals, candidates | Yes | Yes | `recovery.test.js` (28), `analytics.test.ts`, `tests/e2e/recovery.spec.ts` |
+| Optional `cpiBasis` on allocations and commitments (CSV column `cpi_basis`) | Yes | Yes | `ingest.test.js`, `csv.test.js`, `model.test.js` |
+| Acceptance corrections: commitment `capacityBasis` (confirmation and incrementality separate), `FEASIBLE_PENDING_BUDGET`, forecast `deliveryOutlook` with mandatory quota risk, verified date range for time zones | Yes | Yes | `recovery.test.js` ("capacity basis", "feasibility is never claimed"), `analytics.test.js`, `tzrules.test.js`, `recovery.spec.ts`, `analytics.spec.ts` |
+| Contract `0.3.1` (0.3.0 added the methods): 8 read-only methods, 27 MCP tools, generated client synchronised | Yes | Yes | `gateway.test.ts`, `analytics.test.ts` (Graft == MCP == engine for every project) |
+| Web: project tabs (overview + forecast, performance, quotas, vendors, quality and history, recovery), `/vendors`, `/recovery`, filterable `/projects` with phone cards | Yes | Yes | `analytics.spec.ts`, `recovery.spec.ts`, `mobile.spec.ts`, `gateway-down.spec.ts` |
+| Simulation never changes data, consumes no grant, appends no audit event | Yes | Yes | `operations.test.js` (store byte-identical), `analytics.test.ts` (test store hash), `writes/changes.test.ts` (grant minted before simulations still saves after), `recovery.spec.ts` |
+
+### Last verification run (3 December 2026, this machine)
+
+`npm run verify` → **VERIFY PASSED**, exit code 0, every phase run, no test skipped, retries 0.
+
+| Step | Result |
+|---|---|
+| Lint, type-check, production build | Passed |
+| Unit tests | **1,104 passed** in 21 files (Phase 1: 1,006 in 18) |
+| Integration, real test Gateway | **98 passed**: read-only 61, writes 32, persistence 5 (Phase 1: 81) |
+| Playwright (Microsoft Edge) | **97 passed**: read-only 82 (desktop, mobile, Gateway-down), writes 13, persistence 2 (Phase 1: 68) |
+| Total | **1,299 passed** (Phase 1: 1,155; first Phase 2 run before the acceptance corrections: 1,280) |
+| Secret scan | Passed |
+| Demo workspace | Unchanged (fingerprint identical before and after) |
+
+Screenshots: `test-results/screenshots/phase2-*.png` and `mobile-recovery-simulator.png`; reports
+`playwright-report/`, `logs/evidence/verify-summary.json`, `logs/verify-phase2-final.log` (all
+git-ignored). One intermediate run after the corrections ended `VERIFY FAILED` on lint alone (three
+unused variables left by a refactor); they were removed and the complete verification was run again.
+
+### Defects found and fixed during Phase 2
+
+| Defect | Fix |
+|---|---|
+| Two zones in the first time-zone table (America/Vancouver, America/Edmonton) disagree with the 2026 tz data from November 2026 | Removed; unsupported zones produce no day buckets. Caught by the ICU comparison test |
+| Under full-suite load, a writer that created the store lock while another process deleted it got `STORE_UNAVAILABLE` (Windows "delete pending" `EPERM`) instead of waiting | `store.js` treats `EPERM`/`EACCES`/`EBUSY` on lock creation as contention until the deadline. Found by the Phase 1 four-process test |
+| Phase 1 e2e test "a session cookie that was edited is not accepted": its "edited" signature replaced the last two characters with `AA`, which leaves about 1 signature in 256 unchanged, so the test could fail on a valid cookie | The edited signature is now guaranteed to differ, and the test asserts it. The session check itself was correct |
+| Simulator form sent the prefilled budget currency without a budget, which the backend (correctly) refused | Currency is sent only with a budget |
+| Loading a candidate after client-side navigation kept old uncontrolled field values | Form keyed on the query |
+| A `<fieldset>`'s min-content width made the recovery page scroll sideways on phones | `min-width: 0` |
+| Every recorded commitment was treated as additional to the baseline (found in the acceptance review) | `capacityBasis`; only confirmed incremental capacity enters the confirmed projection |
+| A covered plan with no stated budget was labelled `FEASIBLE` (acceptance review) | `FEASIBLE_PENDING_BUDGET` |
+| Time-zone rules applied to any year, unverified outside 2025-2028 (acceptance review) | Explicit `TimezoneRangeError`; no buckets outside the range. A `NaN` instant first raised a generic `RangeError` while building the message (found by the new test); fixed |
+| Editing `package.json` with PowerShell 5.1 `Set-Content -Encoding utf8` added a byte-order mark; the Gateway refused to load the module | BOM removed; documented in GRAFTCODE_INTEGRATION.md |
+
+### Interruption on 3 December 2026
+
+A Playwright run was stopped part-way by the product owner. Afterwards an orphaned test Gateway
+(ports 8090/8091, started by this project's runner) was stopped with
+`node scripts/gateway.mjs stop --instance test`; no temporary test store, lock or web server was left,
+and the demo workspace file had not been written. The interrupted run's failures were aborted tests;
+the complete reruns above passed.
+
+### Not done, and decisions for the product owner
+
+- **Demo workspace refreshed** with the product owner's authorisation after checking it held only the
+  unchanged Phase 1 seed (revision 0, no audit events, imports, reviews or used grants; every record
+  from the seed). Backup `fieldwork.backup-2026-12-03T18-17-35-233Z.json`, byte-identical (SHA-256) to
+  the replaced file. `.quotapilot/` (operator record, keys, session secret) unchanged by name, size and
+  time. Verified through the generated Graft client on the restarted demo Gateway: service 0.3.1,
+  changes enabled, revision 0, 8 projects, 52 snapshots, 112 quota observations, no audit events, and
+  the Phase 2 fixtures and recovery scenarios present.
+- No AI model call, no OpenAI dependency, `AI_MODE=mock`. No firewall or Gateway version change.
+- Nothing committed, pushed or merged.
+
+## Phase 3 hardening considerations (recorded, not implemented)
+
+The Phase 3 AI access requirements approved at Phase 2 acceptance (explicit read-only tool
+allowlist, mutation tools and security material outside the agent, recording through the trusted
+application server, preservation of evidence and human decisions) are listed in section 12 of
+[PHASE2_ANALYTICS.md](PHASE2_ANALYTICS.md). The security hardening items, raised by the product owner
+for AI-proposed, human-approved recovery actions:
+
+1. **Backend-atomic expected-revision enforcement** for approvals: the write method takes the expected
+   revision and refuses inside the store's writer lock (today the web server checks, serialised by a
+   queue in one process). A contract change.
+2. **Execution-time validation of preview expiry**: an approval that waits before execution is
+   re-checked when it executes, not only when the confirmation arrives.
+3. **Persistent replay protection beyond one web process**: the used-token register and the change
+   queue live in one web server process today.
+4. **Binding approval to a unique workspace or store generation**, not only its revision: a store
+   restored to an earlier revision makes an outstanding token for that revision look fresh.
 
 ## Phase 1: fieldwork intelligence (branch `feature/phase-1-fieldwork-intelligence`)
 
@@ -283,7 +377,7 @@ by the Phase 1 run above. Every Phase 0 fixture figure is still asserted unchang
 | `.npmrc` and `package-lock.json` contain no credentials; the registry serves the generated client anonymously | Unchanged. Confirm with GraftCode before publishing publicly |
 | The lockfile entry for the generated client has no integrity hash | Unchanged. The backend package version is raised whenever the published contract changes (`0.2.0`, then `0.2.1`), and an integration test fails if the installed client is another version |
 
-## Remaining roadmap (Planned, nothing implemented)
+## Remaining roadmap (as planned before Phase 2; Phase 2 is now implemented, see above)
 
 Revised by the product owner on 3 December 2026. No work on these phases has started.
 
@@ -313,7 +407,8 @@ paid model call is made without the product owner's approval.
 
 ## Open items for the product owner
 
-1. Review and merge pull request 1 (the Phase 1 branch into `main`) when ready. It has not been merged.
+1. Pull request 1 was merged on 3 December 2026 (`07f1fcd`). Review the Phase 2 working tree on
+   `feature/phase-2-analytics-recovery`; nothing of Phase 2 is committed yet.
 2. Try a first change on the demo instance (register a project, record a snapshot): changes are
    enabled there and nothing has been saved yet. `npm run demo:reset -- --confirm` restores the seed.
 3. If you want isolation proven rather than configured, run the probe that `npm run network:check`

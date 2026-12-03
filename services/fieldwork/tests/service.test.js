@@ -60,7 +60,7 @@ describe('synthetic dataset', () => {
     ]);
     // Phase 1 keeps every other grain in a collection of its own, and starts with an empty history.
     expect(dataset).toMatchObject({ schemaVersion: 2, datasetId: 'quotapilot-synthetic-phase1', revision: 0, softLaunchReviews: [], imports: [], usedGrants: [], auditEvents: [] });
-    expect([dataset.quotaObservations.length, dataset.vendors.length, dataset.allocations.length, dataset.vendorObservations.length, dataset.commitments.length]).toEqual([66, 4, 9, 26, 5]);
+    expect([dataset.quotaObservations.length, dataset.vendors.length, dataset.allocations.length, dataset.vendorObservations.length, dataset.commitments.length]).toEqual([112, 4, 9, 26, 6]);
   });
   it('keeps missing LOI as null rather than zero', () => {
     const stale = buildSeed().snapshots.filter((s) => s.projectId === 'QP-2606');
@@ -179,7 +179,8 @@ describe('FieldworkService', () => {
     expect(reasons('QP-2601')).toEqual(['PACE_SUFFICIENT']);
     expect(reasons('QP-2603')).toEqual(['INCIDENCE_WELL_BELOW_EXPECTED', 'PROJECTED_SHORTFALL']);
     expect(reasons('QP-2604')).toEqual(['QUOTA_CELL_LAGGING']);
-    expect(reasons('QP-2605')).toEqual(['HIGH_REJECTION_RATE', 'PROJECTED_SHORTFALL']);
+    // Phase 2 gave QP-2605 an interlocked Gender x Age quota with one cell far behind; its risk level is unchanged.
+    expect(reasons('QP-2605')).toEqual(['HIGH_REJECTION_RATE', 'QUOTA_CELL_FAR_BEHIND', 'PROJECTED_SHORTFALL']);
     expect(reasons('QP-2606')).toEqual(['STALE_DATA']);
     expect(reasons('QP-2607')).toEqual(['INCIDENCE_BELOW_EXPECTED', 'LOI_ABOVE_EXPECTED', 'SOFT_LAUNCH_REVIEW']);
     expect(reasons('QP-2608')).toEqual(['FIELDWORK_COMPLETED']);
@@ -265,11 +266,14 @@ describe('FieldworkService', () => {
   it('exposes only read-only methods', () => {
     const staticMethods = (cls) => Object.getOwnPropertyNames(cls).filter((name) => typeof cls[name] === 'function').sort();
     const methods = staticMethods(FieldworkService);
-    // The six Phase 0 reads are all still here; Phase 1 added five more reads and three previews that save nothing.
+    // The six Phase 0 reads are all still here; Phase 1 added five more reads and three previews that save nothing;
+    // Phase 2 added eight analytical and simulation methods, which save nothing either.
     expect(methods).toEqual(expect.arrayContaining(['getPortfolioOverview', 'getProjectDetails', 'getProjectPerformance', 'getProjectSnapshots', 'getServiceHealth', 'listProjects']));
     expect(methods).toEqual([
-      'getAuditTrail', 'getImportTemplate', 'getPortfolioOverview', 'getProjectDetails', 'getProjectPerformance', 'getProjectSnapshots', 'getProjectVendors',
-      'getRegistrationOptions', 'getServiceHealth', 'listImportTemplates', 'listProjects', 'previewCsvImport', 'previewProjectRegistration', 'previewSnapshot',
+      'getAuditTrail', 'getDeliveryForecast', 'getImportTemplate', 'getPortfolioIntelligence', 'getPortfolioOverview', 'getProjectDetails', 'getProjectPerformance',
+      'getProjectSnapshots', 'getProjectVendors', 'getQualityIntelligence', 'getQuotaIntelligence', 'getRecoveryOptions', 'getRegistrationOptions', 'getServiceHealth',
+      'getSurveyPerformance', 'getVendorIntelligence', 'listImportTemplates', 'listProjects', 'previewCsvImport', 'previewProjectRegistration', 'previewSnapshot',
+      'simulateRecoveryScenario',
     ]);
     // Every mutation lives on a separate class, and each is refused here: changes are not enabled.
     expect(staticMethods(FieldworkOperations)).toEqual([...WRITE_METHODS].sort());

@@ -386,7 +386,61 @@
       "ruleOverrides": {
         "rejection.atRiskRatePct": 8
       },
-      "quotaGroups": [],
+      "quotaGroups": [
+        {
+          "groupId": "gender-age",
+          "name": "Gender x Age",
+          "kind": "INTERLOCKED",
+          "dimensions": [
+            "Gender",
+            "Age"
+          ],
+          "mutuallyExclusive": true,
+          "exhaustive": true,
+          "cells": [
+            {
+              "cellId": "F_18_44",
+              "label": "Female, 18-44",
+              "attributes": {
+                "Gender": "Female",
+                "Age": "18-44"
+              },
+              "target": 150,
+              "enforcement": "HARD"
+            },
+            {
+              "cellId": "F_45P",
+              "label": "Female, 45+",
+              "attributes": {
+                "Gender": "Female",
+                "Age": "45+"
+              },
+              "target": 150,
+              "enforcement": "HARD"
+            },
+            {
+              "cellId": "M_18_44",
+              "label": "Male, 18-44",
+              "attributes": {
+                "Gender": "Male",
+                "Age": "18-44"
+              },
+              "target": 150,
+              "enforcement": "HARD"
+            },
+            {
+              "cellId": "M_45P",
+              "label": "Male, 45+",
+              "attributes": {
+                "Gender": "Male",
+                "Age": "45+"
+              },
+              "target": 150,
+              "enforcement": "HARD"
+            }
+          ]
+        }
+      ],
       "closedAt": null,
       "scenario": "QUALITY_REJECTIONS",
       "rulesVersion": "phase1-provisional-1",
@@ -521,7 +575,47 @@
       "overDeliveryTolerancePct": 5,
       "countingConvention": "CUMULATIVE",
       "ruleOverrides": null,
-      "quotaGroups": [],
+      "quotaGroups": [
+        {
+          "groupId": "age",
+          "name": "Age",
+          "kind": "MARGINAL",
+          "dimensions": [
+            "Age"
+          ],
+          "mutuallyExclusive": true,
+          "exhaustive": true,
+          "cells": [
+            {
+              "cellId": "A18_34",
+              "label": "18-34",
+              "attributes": {
+                "Age": "18-34"
+              },
+              "target": 150,
+              "enforcement": "HARD"
+            },
+            {
+              "cellId": "A35_54",
+              "label": "35-54",
+              "attributes": {
+                "Age": "35-54"
+              },
+              "target": 200,
+              "enforcement": "HARD"
+            },
+            {
+              "cellId": "A55P",
+              "label": "55+",
+              "attributes": {
+                "Age": "55+"
+              },
+              "target": 150,
+              "enforcement": "HARD"
+            }
+          ]
+        }
+      ],
       "closedAt": "2026-11-23T22:00:00Z",
       "scenario": "COMPLETED",
       "rulesVersion": "phase1-provisional-1",
@@ -3143,6 +3237,834 @@
       "status": "ACTIVE",
       "corrects": null,
       "supersededBy": null
+    },
+    {
+      "observationId": "QO-00067",
+      "grain": "QUOTA",
+      "projectId": "QP-2605",
+      "cellId": "F_18_44",
+      "observedAt": "2026-11-26T12:00:00Z",
+      "validCompletes": 22,
+      "recordedAt": "2026-11-26T12:20:00Z",
+      "source": {
+        "kind": "SEED",
+        "importId": null,
+        "requestId": null,
+        "recordedBy": "seed"
+      },
+      "status": "ACTIVE",
+      "corrects": null,
+      "supersededBy": null
+    },
+    {
+      "observationId": "QO-00068",
+      "grain": "QUOTA",
+      "projectId": "QP-2605",
+      "cellId": "F_45P",
+      "observedAt": "2026-11-26T12:00:00Z",
+      "validCompletes": 20,
+      "recordedAt": "2026-11-26T12:20:00Z",
+      "source": {
+        "kind": "SEED",
+        "importId": null,
+        "requestId": null,
+        "recordedBy": "seed"
+      },
+      "status": "ACTIVE",
+      "corrects": null,
+      "supersededBy": null
+    },
+    {
+      "observationId": "QO-00069",
+      "grain": "QUOTA",
+      "projectId": "QP-2605",
+      "cellId": "M_18_44",
+      "observedAt": "2026-11-26T12:00:00Z",
+      "validCompletes": 12,
+      "recordedAt": "2026-11-26T12:20:00Z",
+      "source": {
+        "kind": "SEED",
+        "importId": null,
+        "requestId": null,
+        "recordedBy": "seed"
+      },
+      "status": "ACTIVE",
+      "corrects": null,
+      "supersededBy": null
+    },
+    {
+      "observationId": "QO-00070",
+      "grain": "QUOTA",
+      "projectId": "QP-2605",
+      "cellId": "M_45P",
+      "observedAt": "2026-11-26T12:00:00Z",
+      "validCompletes": 24,
+      "recordedAt": "2026-11-26T12:20:00Z",
+      "source": {
+        "kind": "SEED",
+        "importId": null,
+        "requestId": null,
+        "recordedBy": "seed"
+      },
+      "status": "ACTIVE",
+      "corrects": null,
+      "supersededBy": null
+    },
+    {
+      "observationId": "QO-00071",
+      "grain": "QUOTA",
+      "projectId": "QP-2605",
+      "cellId": "F_18_44",
+      "observedAt": "2026-11-27T12:00:00Z",
+      "validCompletes": 45,
+      "recordedAt": "2026-11-27T12:20:00Z",
+      "source": {
+        "kind": "SEED",
+        "importId": null,
+        "requestId": null,
+        "recordedBy": "seed"
+      },
+      "status": "ACTIVE",
+      "corrects": null,
+      "supersededBy": null
+    },
+    {
+      "observationId": "QO-00072",
+      "grain": "QUOTA",
+      "projectId": "QP-2605",
+      "cellId": "F_45P",
+      "observedAt": "2026-11-27T12:00:00Z",
+      "validCompletes": 42,
+      "recordedAt": "2026-11-27T12:20:00Z",
+      "source": {
+        "kind": "SEED",
+        "importId": null,
+        "requestId": null,
+        "recordedBy": "seed"
+      },
+      "status": "ACTIVE",
+      "corrects": null,
+      "supersededBy": null
+    },
+    {
+      "observationId": "QO-00073",
+      "grain": "QUOTA",
+      "projectId": "QP-2605",
+      "cellId": "M_18_44",
+      "observedAt": "2026-11-27T12:00:00Z",
+      "validCompletes": 22,
+      "recordedAt": "2026-11-27T12:20:00Z",
+      "source": {
+        "kind": "SEED",
+        "importId": null,
+        "requestId": null,
+        "recordedBy": "seed"
+      },
+      "status": "ACTIVE",
+      "corrects": null,
+      "supersededBy": null
+    },
+    {
+      "observationId": "QO-00074",
+      "grain": "QUOTA",
+      "projectId": "QP-2605",
+      "cellId": "M_45P",
+      "observedAt": "2026-11-27T12:00:00Z",
+      "validCompletes": 50,
+      "recordedAt": "2026-11-27T12:20:00Z",
+      "source": {
+        "kind": "SEED",
+        "importId": null,
+        "requestId": null,
+        "recordedBy": "seed"
+      },
+      "status": "ACTIVE",
+      "corrects": null,
+      "supersededBy": null
+    },
+    {
+      "observationId": "QO-00075",
+      "grain": "QUOTA",
+      "projectId": "QP-2605",
+      "cellId": "F_18_44",
+      "observedAt": "2026-11-28T12:00:00Z",
+      "validCompletes": 68,
+      "recordedAt": "2026-11-28T12:20:00Z",
+      "source": {
+        "kind": "SEED",
+        "importId": null,
+        "requestId": null,
+        "recordedBy": "seed"
+      },
+      "status": "ACTIVE",
+      "corrects": null,
+      "supersededBy": null
+    },
+    {
+      "observationId": "QO-00076",
+      "grain": "QUOTA",
+      "projectId": "QP-2605",
+      "cellId": "F_45P",
+      "observedAt": "2026-11-28T12:00:00Z",
+      "validCompletes": 63,
+      "recordedAt": "2026-11-28T12:20:00Z",
+      "source": {
+        "kind": "SEED",
+        "importId": null,
+        "requestId": null,
+        "recordedBy": "seed"
+      },
+      "status": "ACTIVE",
+      "corrects": null,
+      "supersededBy": null
+    },
+    {
+      "observationId": "QO-00077",
+      "grain": "QUOTA",
+      "projectId": "QP-2605",
+      "cellId": "M_18_44",
+      "observedAt": "2026-11-28T12:00:00Z",
+      "validCompletes": 29,
+      "recordedAt": "2026-11-28T12:20:00Z",
+      "source": {
+        "kind": "SEED",
+        "importId": null,
+        "requestId": null,
+        "recordedBy": "seed"
+      },
+      "status": "ACTIVE",
+      "corrects": null,
+      "supersededBy": null
+    },
+    {
+      "observationId": "QO-00078",
+      "grain": "QUOTA",
+      "projectId": "QP-2605",
+      "cellId": "M_45P",
+      "observedAt": "2026-11-28T12:00:00Z",
+      "validCompletes": 78,
+      "recordedAt": "2026-11-28T12:20:00Z",
+      "source": {
+        "kind": "SEED",
+        "importId": null,
+        "requestId": null,
+        "recordedBy": "seed"
+      },
+      "status": "ACTIVE",
+      "corrects": null,
+      "supersededBy": null
+    },
+    {
+      "observationId": "QO-00079",
+      "grain": "QUOTA",
+      "projectId": "QP-2605",
+      "cellId": "F_18_44",
+      "observedAt": "2026-11-29T12:00:00Z",
+      "validCompletes": 89,
+      "recordedAt": "2026-11-29T12:20:00Z",
+      "source": {
+        "kind": "SEED",
+        "importId": null,
+        "requestId": null,
+        "recordedBy": "seed"
+      },
+      "status": "ACTIVE",
+      "corrects": null,
+      "supersededBy": null
+    },
+    {
+      "observationId": "QO-00080",
+      "grain": "QUOTA",
+      "projectId": "QP-2605",
+      "cellId": "F_45P",
+      "observedAt": "2026-11-29T12:00:00Z",
+      "validCompletes": 82,
+      "recordedAt": "2026-11-29T12:20:00Z",
+      "source": {
+        "kind": "SEED",
+        "importId": null,
+        "requestId": null,
+        "recordedBy": "seed"
+      },
+      "status": "ACTIVE",
+      "corrects": null,
+      "supersededBy": null
+    },
+    {
+      "observationId": "QO-00081",
+      "grain": "QUOTA",
+      "projectId": "QP-2605",
+      "cellId": "M_18_44",
+      "observedAt": "2026-11-29T12:00:00Z",
+      "validCompletes": 34,
+      "recordedAt": "2026-11-29T12:20:00Z",
+      "source": {
+        "kind": "SEED",
+        "importId": null,
+        "requestId": null,
+        "recordedBy": "seed"
+      },
+      "status": "ACTIVE",
+      "corrects": null,
+      "supersededBy": null
+    },
+    {
+      "observationId": "QO-00082",
+      "grain": "QUOTA",
+      "projectId": "QP-2605",
+      "cellId": "M_45P",
+      "observedAt": "2026-11-29T12:00:00Z",
+      "validCompletes": 105,
+      "recordedAt": "2026-11-29T12:20:00Z",
+      "source": {
+        "kind": "SEED",
+        "importId": null,
+        "requestId": null,
+        "recordedBy": "seed"
+      },
+      "status": "ACTIVE",
+      "corrects": null,
+      "supersededBy": null
+    },
+    {
+      "observationId": "QO-00083",
+      "grain": "QUOTA",
+      "projectId": "QP-2605",
+      "cellId": "F_18_44",
+      "observedAt": "2026-11-30T12:00:00Z",
+      "validCompletes": 108,
+      "recordedAt": "2026-11-30T12:20:00Z",
+      "source": {
+        "kind": "SEED",
+        "importId": null,
+        "requestId": null,
+        "recordedBy": "seed"
+      },
+      "status": "ACTIVE",
+      "corrects": null,
+      "supersededBy": null
+    },
+    {
+      "observationId": "QO-00084",
+      "grain": "QUOTA",
+      "projectId": "QP-2605",
+      "cellId": "F_45P",
+      "observedAt": "2026-11-30T12:00:00Z",
+      "validCompletes": 99,
+      "recordedAt": "2026-11-30T12:20:00Z",
+      "source": {
+        "kind": "SEED",
+        "importId": null,
+        "requestId": null,
+        "recordedBy": "seed"
+      },
+      "status": "ACTIVE",
+      "corrects": null,
+      "supersededBy": null
+    },
+    {
+      "observationId": "QO-00085",
+      "grain": "QUOTA",
+      "projectId": "QP-2605",
+      "cellId": "M_18_44",
+      "observedAt": "2026-11-30T12:00:00Z",
+      "validCompletes": 38,
+      "recordedAt": "2026-11-30T12:20:00Z",
+      "source": {
+        "kind": "SEED",
+        "importId": null,
+        "requestId": null,
+        "recordedBy": "seed"
+      },
+      "status": "ACTIVE",
+      "corrects": null,
+      "supersededBy": null
+    },
+    {
+      "observationId": "QO-00086",
+      "grain": "QUOTA",
+      "projectId": "QP-2605",
+      "cellId": "M_45P",
+      "observedAt": "2026-11-30T12:00:00Z",
+      "validCompletes": 130,
+      "recordedAt": "2026-11-30T12:20:00Z",
+      "source": {
+        "kind": "SEED",
+        "importId": null,
+        "requestId": null,
+        "recordedBy": "seed"
+      },
+      "status": "ACTIVE",
+      "corrects": null,
+      "supersededBy": null
+    },
+    {
+      "observationId": "QO-00087",
+      "grain": "QUOTA",
+      "projectId": "QP-2605",
+      "cellId": "F_18_44",
+      "observedAt": "2026-12-01T12:00:00Z",
+      "validCompletes": 107,
+      "recordedAt": "2026-12-01T12:20:00Z",
+      "source": {
+        "kind": "SEED",
+        "importId": null,
+        "requestId": null,
+        "recordedBy": "seed"
+      },
+      "status": "ACTIVE",
+      "corrects": null,
+      "supersededBy": null
+    },
+    {
+      "observationId": "QO-00088",
+      "grain": "QUOTA",
+      "projectId": "QP-2605",
+      "cellId": "F_45P",
+      "observedAt": "2026-12-01T12:00:00Z",
+      "validCompletes": 98,
+      "recordedAt": "2026-12-01T12:20:00Z",
+      "source": {
+        "kind": "SEED",
+        "importId": null,
+        "requestId": null,
+        "recordedBy": "seed"
+      },
+      "status": "ACTIVE",
+      "corrects": null,
+      "supersededBy": null
+    },
+    {
+      "observationId": "QO-00089",
+      "grain": "QUOTA",
+      "projectId": "QP-2605",
+      "cellId": "M_18_44",
+      "observedAt": "2026-12-01T12:00:00Z",
+      "validCompletes": 35,
+      "recordedAt": "2026-12-01T12:20:00Z",
+      "source": {
+        "kind": "SEED",
+        "importId": null,
+        "requestId": null,
+        "recordedBy": "seed"
+      },
+      "status": "ACTIVE",
+      "corrects": null,
+      "supersededBy": null
+    },
+    {
+      "observationId": "QO-00090",
+      "grain": "QUOTA",
+      "projectId": "QP-2605",
+      "cellId": "M_45P",
+      "observedAt": "2026-12-01T12:00:00Z",
+      "validCompletes": 130,
+      "recordedAt": "2026-12-01T12:20:00Z",
+      "source": {
+        "kind": "SEED",
+        "importId": null,
+        "requestId": null,
+        "recordedBy": "seed"
+      },
+      "status": "ACTIVE",
+      "corrects": null,
+      "supersededBy": null
+    },
+    {
+      "observationId": "QO-00091",
+      "grain": "QUOTA",
+      "projectId": "QP-2605",
+      "cellId": "F_18_44",
+      "observedAt": "2026-12-02T12:00:00Z",
+      "validCompletes": 122,
+      "recordedAt": "2026-12-02T12:20:00Z",
+      "source": {
+        "kind": "SEED",
+        "importId": null,
+        "requestId": null,
+        "recordedBy": "seed"
+      },
+      "status": "ACTIVE",
+      "corrects": null,
+      "supersededBy": null
+    },
+    {
+      "observationId": "QO-00092",
+      "grain": "QUOTA",
+      "projectId": "QP-2605",
+      "cellId": "F_45P",
+      "observedAt": "2026-12-02T12:00:00Z",
+      "validCompletes": 113,
+      "recordedAt": "2026-12-02T12:20:00Z",
+      "source": {
+        "kind": "SEED",
+        "importId": null,
+        "requestId": null,
+        "recordedBy": "seed"
+      },
+      "status": "ACTIVE",
+      "corrects": null,
+      "supersededBy": null
+    },
+    {
+      "observationId": "QO-00093",
+      "grain": "QUOTA",
+      "projectId": "QP-2605",
+      "cellId": "M_18_44",
+      "observedAt": "2026-12-02T12:00:00Z",
+      "validCompletes": 41,
+      "recordedAt": "2026-12-02T12:20:00Z",
+      "source": {
+        "kind": "SEED",
+        "importId": null,
+        "requestId": null,
+        "recordedBy": "seed"
+      },
+      "status": "ACTIVE",
+      "corrects": null,
+      "supersededBy": null
+    },
+    {
+      "observationId": "QO-00094",
+      "grain": "QUOTA",
+      "projectId": "QP-2605",
+      "cellId": "M_45P",
+      "observedAt": "2026-12-02T12:00:00Z",
+      "validCompletes": 146,
+      "recordedAt": "2026-12-02T12:20:00Z",
+      "source": {
+        "kind": "SEED",
+        "importId": null,
+        "requestId": null,
+        "recordedBy": "seed"
+      },
+      "status": "ACTIVE",
+      "corrects": null,
+      "supersededBy": null
+    },
+    {
+      "observationId": "QO-00095",
+      "grain": "QUOTA",
+      "projectId": "QP-2608",
+      "cellId": "A18_34",
+      "observedAt": "2026-11-14T22:00:00Z",
+      "validCompletes": 22,
+      "recordedAt": "2026-11-14T22:20:00Z",
+      "source": {
+        "kind": "SEED",
+        "importId": null,
+        "requestId": null,
+        "recordedBy": "seed"
+      },
+      "status": "ACTIVE",
+      "corrects": null,
+      "supersededBy": null
+    },
+    {
+      "observationId": "QO-00096",
+      "grain": "QUOTA",
+      "projectId": "QP-2608",
+      "cellId": "A35_54",
+      "observedAt": "2026-11-14T22:00:00Z",
+      "validCompletes": 38,
+      "recordedAt": "2026-11-14T22:20:00Z",
+      "source": {
+        "kind": "SEED",
+        "importId": null,
+        "requestId": null,
+        "recordedBy": "seed"
+      },
+      "status": "ACTIVE",
+      "corrects": null,
+      "supersededBy": null
+    },
+    {
+      "observationId": "QO-00097",
+      "grain": "QUOTA",
+      "projectId": "QP-2608",
+      "cellId": "A55P",
+      "observedAt": "2026-11-14T22:00:00Z",
+      "validCompletes": 28,
+      "recordedAt": "2026-11-14T22:20:00Z",
+      "source": {
+        "kind": "SEED",
+        "importId": null,
+        "requestId": null,
+        "recordedBy": "seed"
+      },
+      "status": "ACTIVE",
+      "corrects": null,
+      "supersededBy": null
+    },
+    {
+      "observationId": "QO-00098",
+      "grain": "QUOTA",
+      "projectId": "QP-2608",
+      "cellId": "A18_34",
+      "observedAt": "2026-11-16T22:00:00Z",
+      "validCompletes": 50,
+      "recordedAt": "2026-11-16T22:20:00Z",
+      "source": {
+        "kind": "SEED",
+        "importId": null,
+        "requestId": null,
+        "recordedBy": "seed"
+      },
+      "status": "ACTIVE",
+      "corrects": null,
+      "supersededBy": null
+    },
+    {
+      "observationId": "QO-00099",
+      "grain": "QUOTA",
+      "projectId": "QP-2608",
+      "cellId": "A35_54",
+      "observedAt": "2026-11-16T22:00:00Z",
+      "validCompletes": 90,
+      "recordedAt": "2026-11-16T22:20:00Z",
+      "source": {
+        "kind": "SEED",
+        "importId": null,
+        "requestId": null,
+        "recordedBy": "seed"
+      },
+      "status": "ACTIVE",
+      "corrects": null,
+      "supersededBy": null
+    },
+    {
+      "observationId": "QO-00100",
+      "grain": "QUOTA",
+      "projectId": "QP-2608",
+      "cellId": "A55P",
+      "observedAt": "2026-11-16T22:00:00Z",
+      "validCompletes": 65,
+      "recordedAt": "2026-11-16T22:20:00Z",
+      "source": {
+        "kind": "SEED",
+        "importId": null,
+        "requestId": null,
+        "recordedBy": "seed"
+      },
+      "status": "ACTIVE",
+      "corrects": null,
+      "supersededBy": null
+    },
+    {
+      "observationId": "QO-00101",
+      "grain": "QUOTA",
+      "projectId": "QP-2608",
+      "cellId": "A18_34",
+      "observedAt": "2026-11-18T22:00:00Z",
+      "validCompletes": 78,
+      "recordedAt": "2026-11-18T22:20:00Z",
+      "source": {
+        "kind": "SEED",
+        "importId": null,
+        "requestId": null,
+        "recordedBy": "seed"
+      },
+      "status": "ACTIVE",
+      "corrects": null,
+      "supersededBy": null
+    },
+    {
+      "observationId": "QO-00102",
+      "grain": "QUOTA",
+      "projectId": "QP-2608",
+      "cellId": "A35_54",
+      "observedAt": "2026-11-18T22:00:00Z",
+      "validCompletes": 140,
+      "recordedAt": "2026-11-18T22:20:00Z",
+      "source": {
+        "kind": "SEED",
+        "importId": null,
+        "requestId": null,
+        "recordedBy": "seed"
+      },
+      "status": "ACTIVE",
+      "corrects": null,
+      "supersededBy": null
+    },
+    {
+      "observationId": "QO-00103",
+      "grain": "QUOTA",
+      "projectId": "QP-2608",
+      "cellId": "A55P",
+      "observedAt": "2026-11-18T22:00:00Z",
+      "validCompletes": 104,
+      "recordedAt": "2026-11-18T22:20:00Z",
+      "source": {
+        "kind": "SEED",
+        "importId": null,
+        "requestId": null,
+        "recordedBy": "seed"
+      },
+      "status": "ACTIVE",
+      "corrects": null,
+      "supersededBy": null
+    },
+    {
+      "observationId": "QO-00104",
+      "grain": "QUOTA",
+      "projectId": "QP-2608",
+      "cellId": "A18_34",
+      "observedAt": "2026-11-20T22:00:00Z",
+      "validCompletes": 104,
+      "recordedAt": "2026-11-20T22:20:00Z",
+      "source": {
+        "kind": "SEED",
+        "importId": null,
+        "requestId": null,
+        "recordedBy": "seed"
+      },
+      "status": "ACTIVE",
+      "corrects": null,
+      "supersededBy": null
+    },
+    {
+      "observationId": "QO-00105",
+      "grain": "QUOTA",
+      "projectId": "QP-2608",
+      "cellId": "A35_54",
+      "observedAt": "2026-11-20T22:00:00Z",
+      "validCompletes": 186,
+      "recordedAt": "2026-11-20T22:20:00Z",
+      "source": {
+        "kind": "SEED",
+        "importId": null,
+        "requestId": null,
+        "recordedBy": "seed"
+      },
+      "status": "ACTIVE",
+      "corrects": null,
+      "supersededBy": null
+    },
+    {
+      "observationId": "QO-00106",
+      "grain": "QUOTA",
+      "projectId": "QP-2608",
+      "cellId": "A55P",
+      "observedAt": "2026-11-20T22:00:00Z",
+      "validCompletes": 138,
+      "recordedAt": "2026-11-20T22:20:00Z",
+      "source": {
+        "kind": "SEED",
+        "importId": null,
+        "requestId": null,
+        "recordedBy": "seed"
+      },
+      "status": "ACTIVE",
+      "corrects": null,
+      "supersededBy": null
+    },
+    {
+      "observationId": "QO-00107",
+      "grain": "QUOTA",
+      "projectId": "QP-2608",
+      "cellId": "A18_34",
+      "observedAt": "2026-11-22T22:00:00Z",
+      "validCompletes": 125,
+      "recordedAt": "2026-11-22T22:20:00Z",
+      "source": {
+        "kind": "SEED",
+        "importId": null,
+        "requestId": null,
+        "recordedBy": "seed"
+      },
+      "status": "ACTIVE",
+      "corrects": null,
+      "supersededBy": null
+    },
+    {
+      "observationId": "QO-00108",
+      "grain": "QUOTA",
+      "projectId": "QP-2608",
+      "cellId": "A35_54",
+      "observedAt": "2026-11-22T22:00:00Z",
+      "validCompletes": 212,
+      "recordedAt": "2026-11-22T22:20:00Z",
+      "source": {
+        "kind": "SEED",
+        "importId": null,
+        "requestId": null,
+        "recordedBy": "seed"
+      },
+      "status": "ACTIVE",
+      "corrects": null,
+      "supersededBy": null
+    },
+    {
+      "observationId": "QO-00109",
+      "grain": "QUOTA",
+      "projectId": "QP-2608",
+      "cellId": "A55P",
+      "observedAt": "2026-11-22T22:00:00Z",
+      "validCompletes": 157,
+      "recordedAt": "2026-11-22T22:20:00Z",
+      "source": {
+        "kind": "SEED",
+        "importId": null,
+        "requestId": null,
+        "recordedBy": "seed"
+      },
+      "status": "ACTIVE",
+      "corrects": null,
+      "supersededBy": null
+    },
+    {
+      "observationId": "QO-00110",
+      "grain": "QUOTA",
+      "projectId": "QP-2608",
+      "cellId": "A18_34",
+      "observedAt": "2026-11-23T22:00:00Z",
+      "validCompletes": 138,
+      "recordedAt": "2026-11-23T22:20:00Z",
+      "source": {
+        "kind": "SEED",
+        "importId": null,
+        "requestId": null,
+        "recordedBy": "seed"
+      },
+      "status": "ACTIVE",
+      "corrects": null,
+      "supersededBy": null
+    },
+    {
+      "observationId": "QO-00111",
+      "grain": "QUOTA",
+      "projectId": "QP-2608",
+      "cellId": "A35_54",
+      "observedAt": "2026-11-23T22:00:00Z",
+      "validCompletes": 214,
+      "recordedAt": "2026-11-23T22:20:00Z",
+      "source": {
+        "kind": "SEED",
+        "importId": null,
+        "requestId": null,
+        "recordedBy": "seed"
+      },
+      "status": "ACTIVE",
+      "corrects": null,
+      "supersededBy": null
+    },
+    {
+      "observationId": "QO-00112",
+      "grain": "QUOTA",
+      "projectId": "QP-2608",
+      "cellId": "A55P",
+      "observedAt": "2026-11-23T22:00:00Z",
+      "validCompletes": 160,
+      "recordedAt": "2026-11-23T22:20:00Z",
+      "source": {
+        "kind": "SEED",
+        "importId": null,
+        "requestId": null,
+        "recordedBy": "seed"
+      },
+      "status": "ACTIVE",
+      "corrects": null,
+      "supersededBy": null
     }
   ],
   "vendors": [
@@ -3199,6 +4121,7 @@
       "allocatedCompletes": 600,
       "cpi": 2.6,
       "currency": "GBP",
+      "cpiBasis": "VALID_COMPLETE",
       "status": "ACTIVE",
       "recordedAt": "2026-11-26T08:20:00Z",
       "source": {
@@ -3215,6 +4138,7 @@
       "allocatedCompletes": 400,
       "cpi": 2.9,
       "currency": "GBP",
+      "cpiBasis": null,
       "status": "ACTIVE",
       "recordedAt": "2026-11-26T08:20:00Z",
       "source": {
@@ -3231,6 +4155,7 @@
       "allocatedCompletes": 500,
       "cpi": 4.1,
       "currency": "EUR",
+      "cpiBasis": "VALID_COMPLETE",
       "status": "ACTIVE",
       "recordedAt": "2026-11-24T08:20:00Z",
       "source": {
@@ -3247,6 +4172,7 @@
       "allocatedCompletes": 300,
       "cpi": 4.4,
       "currency": "EUR",
+      "cpiBasis": "VALID_COMPLETE",
       "status": "ACTIVE",
       "recordedAt": "2026-11-24T08:20:00Z",
       "source": {
@@ -3263,6 +4189,7 @@
       "allocatedCompletes": null,
       "cpi": null,
       "currency": null,
+      "cpiBasis": null,
       "status": "ACTIVE",
       "recordedAt": "2026-11-24T08:20:00Z",
       "source": {
@@ -3279,6 +4206,7 @@
       "allocatedCompletes": 700,
       "cpi": 95,
       "currency": "INR",
+      "cpiBasis": "VALID_COMPLETE",
       "status": "ACTIVE",
       "recordedAt": "2026-11-27T04:20:00Z",
       "source": {
@@ -3295,6 +4223,7 @@
       "allocatedCompletes": 500,
       "cpi": 110,
       "currency": "INR",
+      "cpiBasis": "VALID_COMPLETE",
       "status": "ACTIVE",
       "recordedAt": "2026-11-27T04:20:00Z",
       "source": {
@@ -3311,6 +4240,7 @@
       "allocatedCompletes": 350,
       "cpi": 3.1,
       "currency": "USD",
+      "cpiBasis": "VALID_COMPLETE",
       "status": "ACTIVE",
       "recordedAt": "2026-11-25T12:20:00Z",
       "source": {
@@ -3327,6 +4257,7 @@
       "allocatedCompletes": 250,
       "cpi": 3.4,
       "currency": "USD",
+      "cpiBasis": "VALID_COMPLETE",
       "status": "ACTIVE",
       "recordedAt": "2026-11-25T12:20:00Z",
       "source": {
@@ -4155,6 +5086,8 @@
       "deliverBy": "2026-12-05T12:00:00Z",
       "cpi": 4.1,
       "currency": "EUR",
+      "cpiBasis": "VALID_COMPLETE",
+      "capacityBasis": "INCREMENTAL",
       "status": "CONFIRMED",
       "sourceNote": "Confirmed by the vendor account manager by email.",
       "updatedAt": "2026-12-02T15:00:00Z",
@@ -4175,6 +5108,8 @@
       "deliverBy": "2026-12-05T12:00:00Z",
       "cpi": 4.6,
       "currency": "EUR",
+      "cpiBasis": "GROSS_COMPLETE",
+      "capacityBasis": "INCREMENTAL",
       "status": "UNCONFIRMED",
       "sourceNote": "Verbal estimate; not confirmed in writing.",
       "updatedAt": "2026-12-02T16:30:00Z",
@@ -4195,6 +5130,8 @@
       "deliverBy": null,
       "cpi": null,
       "currency": null,
+      "cpiBasis": null,
+      "capacityBasis": "UNKNOWN",
       "status": "UNKNOWN",
       "sourceNote": "Capacity requested; no reply yet.",
       "updatedAt": "2026-12-02T17:00:00Z",
@@ -4215,6 +5152,8 @@
       "deliverBy": "2026-12-07T18:00:00Z",
       "cpi": 140,
       "currency": "INR",
+      "cpiBasis": "VALID_COMPLETE",
+      "capacityBasis": "INCREMENTAL",
       "status": "CONFIRMED",
       "sourceNote": "Confirmed for the 55+ cell at a higher CPI.",
       "updatedAt": "2026-12-02T10:00:00Z",
@@ -4235,10 +5174,34 @@
       "deliverBy": null,
       "cpi": null,
       "currency": null,
+      "cpiBasis": null,
+      "capacityBasis": "UNKNOWN",
       "status": "UNCONFIRMED",
       "sourceNote": "Vendor believes it can reach more 55+ respondents; no date given.",
       "updatedAt": "2026-12-02T11:15:00Z",
       "recordedAt": "2026-12-02T11:35:00Z",
+      "source": {
+        "kind": "SEED",
+        "importId": null,
+        "requestId": null,
+        "recordedBy": "seed"
+      }
+    },
+    {
+      "commitmentId": "CM-2605-01",
+      "vendorId": "VN-101",
+      "projectId": "QP-2605",
+      "quotaCellId": null,
+      "additionalValidCompletes": 40,
+      "deliverBy": "2026-12-06T12:00:00Z",
+      "cpi": 3.4,
+      "currency": "USD",
+      "cpiBasis": "VALID_COMPLETE",
+      "capacityBasis": "INCLUDED_IN_BASELINE",
+      "status": "CONFIRMED",
+      "sourceNote": "Vendor confirms it will complete its remaining allocation on the current schedule.",
+      "updatedAt": "2026-12-02T09:00:00Z",
+      "recordedAt": "2026-12-02T09:20:00Z",
       "source": {
         "kind": "SEED",
         "importId": null,

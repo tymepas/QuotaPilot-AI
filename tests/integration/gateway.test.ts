@@ -17,11 +17,11 @@ import rulesModule from "../../services/fieldwork/src/rules.js";
 import seedModule from "../../services/fieldwork/tools/build-seed.js";
 import type { McpSession, McpTool } from "../support/mcp-client";
 import {
-  GRAFT_HOST, MCP_URL, PREVIEW_METHODS, PROJECT_IDS, READ_METHODS, ROOT, RUN, STATUS_URL, WRITE_METHODS, WRITE_PARAMS,
+  ANALYSIS_METHODS, GRAFT_HOST, MCP_URL, PREVIEW_METHODS, PROJECT_IDS, READ_METHODS, ROOT, RUN, STATUS_URL, WRITE_METHODS, WRITE_PARAMS,
   dataOf, defaultGraftHost, expectNoSecrets, graft, mcpSession, useGateway, type AnyData,
 } from "./support";
 
-const ALL_METHODS = [...READ_METHODS, ...PREVIEW_METHODS, ...WRITE_METHODS];
+const ALL_METHODS = [...READ_METHODS, ...PREVIEW_METHODS, ...ANALYSIS_METHODS, ...WRITE_METHODS];
 const PROJECT_ARG_METHODS = ["getProjectDetails", "getProjectSnapshots", "getProjectPerformance", "getProjectVendors"];
 
 const { RULES } = rulesModule;
@@ -76,7 +76,7 @@ describe("native MCP", () => {
 
   it("discovers exactly the public methods of both backend classes through tools/list", () => {
     expect(tools.map((t) => t.name).sort()).toEqual([...ALL_METHODS].sort());
-    expect(tools).toHaveLength(19);
+    expect(tools).toHaveLength(27);
     evidence.toolsList = tools.map((t) => ({ name: t.name, description: t.description, inputSchema: t.inputSchema }));
   });
 
@@ -86,6 +86,7 @@ describe("native MCP", () => {
       const params = Object.keys(tool.inputSchema.properties ?? {});
       if (READ_METHODS.includes(tool.name)) expect(tool.description, tool.name).toMatch(/\(read-only\)\.$/);
       if (PREVIEW_METHODS.includes(tool.name)) expect(tool.description, tool.name).toMatch(/\(read-only preview\)\.$/);
+      if (ANALYSIS_METHODS.includes(tool.name)) expect(tool.description, tool.name).toMatch(/\(read-only\)\.$/);
       if (PROJECT_ARG_METHODS.includes(tool.name)) {
         expect(params).toEqual(["projectId"]);
         expect(tool.inputSchema.required).toEqual(["projectId"]);
@@ -116,7 +117,7 @@ describe("native MCP", () => {
     expect(res.json?.error).toBeUndefined();
     expect(res.json?.result?.isError).not.toBe(true);
     const health = dataOf(await mcp.callEnvelope<AnyData>("getServiceHealth"));
-    expect(health.methods).toEqual({ read: READ_METHODS, preview: PREVIEW_METHODS, write: WRITE_METHODS });
+    expect(health.methods).toEqual({ read: READ_METHODS, preview: PREVIEW_METHODS, analysis: ANALYSIS_METHODS, write: WRITE_METHODS });
     expect(health.dataset).toMatchObject({ synthetic: true, projectCount: seed.projects.length, snapshotCount: seed.snapshots.length });
     evidence.mcpCallSample = { request: { name: "getServiceHealth", arguments: {} }, rawResultPreview: res.raw.slice(0, 400) };
   });
@@ -149,7 +150,7 @@ describe("generated Graft client", () => {
 
   it("generates both classes with exactly the backend's public methods", () => {
     const methodsOf = (target: object) => Object.getOwnPropertyNames(target).filter((name) => typeof (target as Record<string, unknown>)[name] === "function" && !["length", "name", "prototype"].includes(name)).sort();
-    expect(methodsOf(FieldworkService)).toEqual([...READ_METHODS, ...PREVIEW_METHODS].sort());
+    expect(methodsOf(FieldworkService)).toEqual([...READ_METHODS, ...PREVIEW_METHODS, ...ANALYSIS_METHODS].sort());
     expect(methodsOf(FieldworkOperations)).toEqual([...WRITE_METHODS].sort());
   });
 

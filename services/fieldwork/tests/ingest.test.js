@@ -6,6 +6,8 @@ import performance from '../src/performance.js';
 import rulesModule from '../src/rules.js';
 import { REFERENCE_MS, freshSeed, registration } from './helpers/harness.js';
 
+// Quota observations in the synthetic seed (66 in Phase 1; Phase 2 added QP-2605's interlocked quota and QP-2608's closing quota).
+const SEED_QUOTA_OBSERVATIONS = 112;
 const { applyRegistration, applySnapshot, applyCsvImport, applySoftLaunchReview, applyStageUpdate, importIdOf, seriesProblems, FUTURE_TOLERANCE_MS } = ingestModule;
 const { RULES } = rulesModule;
 
@@ -519,10 +521,10 @@ describe('applySnapshot: quota observations', () => {
     const ds = freshSeed();
     const result = applySnapshot(ds, snapshot({ quota: quota({ F: 325, M: 316 }) }), ctx, meta);
     expect(result).toMatchObject({ ok: true, counts: counts({ created: 3 }) });
-    expect(result.created.quotaObservations).toEqual(['QO-00067', 'QO-00068']);
+    expect(result.created.quotaObservations).toEqual(['QO-00113', 'QO-00114']);
     expect(ds.quotaObservations.slice(-2)).toEqual([
-      { observationId: 'QO-00067', grain: 'QUOTA', projectId: 'QP-2601', cellId: 'F', observedAt: '2026-12-03T08:30:00Z', validCompletes: 325, recordedAt: meta.recordedAt, source: { kind: 'MANUAL', importId: null, requestId: 'req_unit', recordedBy: 'operator-1' }, status: 'ACTIVE', corrects: null, supersededBy: null },
-      { observationId: 'QO-00068', grain: 'QUOTA', projectId: 'QP-2601', cellId: 'M', observedAt: '2026-12-03T08:30:00Z', validCompletes: 316, recordedAt: meta.recordedAt, source: { kind: 'MANUAL', importId: null, requestId: 'req_unit', recordedBy: 'operator-1' }, status: 'ACTIVE', corrects: null, supersededBy: null },
+      { observationId: 'QO-00113', grain: 'QUOTA', projectId: 'QP-2601', cellId: 'F', observedAt: '2026-12-03T08:30:00Z', validCompletes: 325, recordedAt: meta.recordedAt, source: { kind: 'MANUAL', importId: null, requestId: 'req_unit', recordedBy: 'operator-1' }, status: 'ACTIVE', corrects: null, supersededBy: null },
+      { observationId: 'QO-00114', grain: 'QUOTA', projectId: 'QP-2601', cellId: 'M', observedAt: '2026-12-03T08:30:00Z', validCompletes: 316, recordedAt: meta.recordedAt, source: { kind: 'MANUAL', importId: null, requestId: 'req_unit', recordedBy: 'operator-1' }, status: 'ACTIVE', corrects: null, supersededBy: null },
     ]);
     expect(model.validateDataset(ds)).toEqual([]);
   });
@@ -563,12 +565,12 @@ describe('applySnapshot: quota observations', () => {
     const blank = freshSeed();
     const blankResult = applySnapshot(blank, snapshot({ quota: [{ cellId: 'F', validCompletes: '' }, { cellId: 'M', validCompletes: 316 }] }), ctx, meta);
     expect(blankResult).toMatchObject({ ok: true, counts: counts({ created: 2 }) });
-    expect(blank.quotaObservations.slice(66).map((q) => [q.cellId, q.validCompletes])).toEqual([['M', 316]]);
+    expect(blank.quotaObservations.slice(SEED_QUOTA_OBSERVATIONS).map((q) => [q.cellId, q.validCompletes])).toEqual([['M', 316]]);
 
     const zero = freshSeed();
     const zeroResult = applySnapshot(zero, snapshot({ quota: [{ cellId: 'F', validCompletes: 0 }, { cellId: 'M', validCompletes: '641' }] }), ctx, meta);
     expect(zeroResult).toMatchObject({ ok: true, counts: counts({ created: 3 }) });
-    expect(zero.quotaObservations.slice(66).map((q) => [q.cellId, q.validCompletes])).toEqual([['F', 0], ['M', 641]]);
+    expect(zero.quotaObservations.slice(SEED_QUOTA_OBSERVATIONS).map((q) => [q.cellId, q.validCompletes])).toEqual([['F', 0], ['M', 641]]);
     // Had the blank been read as zero, the first submission would have failed to reconcile (0 + 316 is not 641).
     expect(codes(applySnapshot(freshSeed(), snapshot({ quota: quota({ F: 0, M: 316 }) }), ctx, meta))).toEqual(['QUOTA_DOES_NOT_RECONCILE']);
   });
@@ -615,10 +617,10 @@ describe('applySnapshot: quota observations', () => {
     expect(codes(applySnapshot(copy(ds), snapshot({ grossCompletes: 663, correctsSnapshotId: 'QP-2601-S08' }), ctx, meta))).toEqual(['QUOTA_DOES_NOT_RECONCILE']);
     const result = applySnapshot(ds, snapshot({ grossCompletes: 663, correctsSnapshotId: 'QP-2601-S08', quota: quota({ F: 326, M: 316 }) }), ctx, meta);
     expect(result).toMatchObject({ ok: true, counts: counts({ corrected: 2, unchanged: 1 }) });
-    expect(ds.quotaObservations.slice(66).map((q) => [q.observationId, q.cellId, q.validCompletes, q.status, q.corrects, q.supersededBy])).toEqual([
-      ['QO-00067', 'F', 325, 'SUPERSEDED', null, 'QO-00069'], ['QO-00068', 'M', 316, 'ACTIVE', null, null], ['QO-00069', 'F', 326, 'ACTIVE', 'QO-00067', null],
+    expect(ds.quotaObservations.slice(SEED_QUOTA_OBSERVATIONS).map((q) => [q.observationId, q.cellId, q.validCompletes, q.status, q.corrects, q.supersededBy])).toEqual([
+      ['QO-00113', 'F', 325, 'SUPERSEDED', null, 'QO-00115'], ['QO-00114', 'M', 316, 'ACTIVE', null, null], ['QO-00115', 'F', 326, 'ACTIVE', 'QO-00113', null],
     ]);
-    expect(result.audit.summary.superseded.map((s) => [s.collection, s.id])).toEqual([['snapshots', 'QP-2601-S08'], ['quotaObservations', 'QO-00067']]);
+    expect(result.audit.summary.superseded.map((s) => [s.collection, s.id])).toEqual([['snapshots', 'QP-2601-S08'], ['quotaObservations', 'QO-00113']]);
     expect(model.validateDataset(ds)).toEqual([]);
   });
 });
@@ -915,10 +917,10 @@ describe('applyCsvImport: quota observations', () => {
     const result = applyCsvImport(ds, KIND, file, ctx, meta);
     expect(result).toMatchObject({ ok: true, counts: counts({ created: 4 }), projectIds: ['QP-2604'], rowCount: 4 });
     expect(ds.quotaObservations.slice(-4).map((q) => [q.observationId, q.grain, q.cellId, q.observedAt, q.validCompletes, q.source.kind, q.source.importId])).toEqual([
-      ['QO-00067', 'QUOTA', 'A18_34', '2026-12-03T08:00:00Z', 410, 'CSV', result.importId],
-      ['QO-00068', 'QUOTA', 'A35_54', '2026-12-03T08:00:00Z', 350, 'CSV', result.importId],
-      ['QO-00069', 'QUOTA', 'A55P', '2026-12-03T08:00:00Z', 102, 'CSV', result.importId],
-      ['QO-00070', 'QUOTA', 'METRO', '2026-12-03T08:00:00Z', 530, 'CSV', result.importId],
+      ['QO-00113', 'QUOTA', 'A18_34', '2026-12-03T08:00:00Z', 410, 'CSV', result.importId],
+      ['QO-00114', 'QUOTA', 'A35_54', '2026-12-03T08:00:00Z', 350, 'CSV', result.importId],
+      ['QO-00115', 'QUOTA', 'A55P', '2026-12-03T08:00:00Z', 102, 'CSV', result.importId],
+      ['QO-00116', 'QUOTA', 'METRO', '2026-12-03T08:00:00Z', 530, 'CSV', result.importId],
     ]);
     expect(model.validateDataset(ds)).toEqual([]);
   });
@@ -978,19 +980,21 @@ describe('applyCsvImport: vendor allocations', () => {
     expect(result.created).toMatchObject({ vendors: ['VN-201'], allocations: ['QP-2601:VN-201', 'QP-2601:VN-103'] });
     expect(ds.vendors.at(-1)).toEqual({ vendorId: 'VN-201', vendorName: 'Fieldline Panels, Ltd', recordedAt: meta.recordedAt, source: { kind: 'CSV', importId: result.importId, requestId: 'req_unit', recordedBy: 'operator-1' } });
     expect(ds.allocations.slice(-2).map(({ source: _source, ...rest }) => rest)).toEqual([
-      { allocationId: 'QP-2601:VN-201', projectId: 'QP-2601', vendorId: 'VN-201', allocatedCompletes: 150, cpi: 2.75, currency: 'GBP', status: 'ACTIVE', recordedAt: meta.recordedAt },
+      // The file has no cpi_basis column, so the billing basis stays not declared: it is never assumed.
+      { allocationId: 'QP-2601:VN-201', projectId: 'QP-2601', vendorId: 'VN-201', allocatedCompletes: 150, cpi: 2.75, currency: 'GBP', cpiBasis: null, status: 'ACTIVE', recordedAt: meta.recordedAt },
       // What was not stated stays unknown: no allocation size, CPI or currency is invented.
-      { allocationId: 'QP-2601:VN-103', projectId: 'QP-2601', vendorId: 'VN-103', allocatedCompletes: null, cpi: null, currency: null, status: 'PAUSED', recordedAt: meta.recordedAt },
+      { allocationId: 'QP-2601:VN-103', projectId: 'QP-2601', vendorId: 'VN-103', allocatedCompletes: null, cpi: null, currency: null, cpiBasis: null, status: 'PAUSED', recordedAt: meta.recordedAt },
     ]);
     expect(model.validateDataset(ds)).toEqual([]);
   });
   it('updates an allocation in place and records what changed', () => {
     const ds = freshSeed();
-    const result = applyCsvImport(ds, KIND, csvFile(HEADER, ['VN-101,Panelwise Global,QP-2601,650,2.6,GBP,ACTIVE', 'VN-102,,QP-2601,400,2.9,GBP,ACTIVE']), ctx, meta);
+    const header = 'vendor_id,vendor_name,project_id,allocated_completes,cpi,currency,cpi_basis,status';
+    const result = applyCsvImport(ds, KIND, csvFile(header, ['VN-101,Panelwise Global,QP-2601,650,2.6,GBP,VALID_COMPLETE,ACTIVE', 'VN-102,,QP-2601,400,2.9,GBP,,ACTIVE']), ctx, meta);
     expect(result).toMatchObject({ ok: true, counts: counts({ updated: 1, unchanged: 1 }), changesNothing: false, projectIds: ['QP-2601'] });
     expect(result.audit.summary.updated).toEqual([{
       collection: 'allocations', id: 'QP-2601:VN-101',
-      before: { allocatedCompletes: 600, cpi: 2.6, currency: 'GBP', status: 'ACTIVE' }, after: { allocatedCompletes: 650, cpi: 2.6, currency: 'GBP', status: 'ACTIVE' },
+      before: { allocatedCompletes: 600, cpi: 2.6, currency: 'GBP', cpiBasis: 'VALID_COMPLETE', status: 'ACTIVE' }, after: { allocatedCompletes: 650, cpi: 2.6, currency: 'GBP', cpiBasis: 'VALID_COMPLETE', status: 'ACTIVE' },
     }]);
     expect(ds.allocations.find((a) => a.allocationId === 'QP-2601:VN-101')).toMatchObject({ allocatedCompletes: 650, recordedAt: meta.recordedAt, source: { kind: 'CSV' } });
     expect(ds.allocations.find((a) => a.allocationId === 'QP-2601:VN-102')).toMatchObject({ allocatedCompletes: 400, recordedAt: '2026-11-26T08:20:00Z', source: { kind: 'SEED' } });
@@ -1107,7 +1111,9 @@ describe('applyCsvImport: vendor observations', () => {
 describe('applyCsvImport: vendor commitments', () => {
   const KIND = 'vendor-commitments';
   const HEADER = 'commitment_id,vendor_id,project_id,quota_cell_id,additional_valid_completes,deliver_by,cpi,currency,status,source_note,updated_at';
-  const STORED = 'CM-2602-01,VN-101,QP-2602,,120,2026-12-05T12:00:00Z,4.1,EUR,CONFIRMED,Confirmed by the vendor account manager by email.,2026-12-02T15:00:00Z';
+  // The stored seed commitment declares its billing basis, so an identical row states it too.
+  const HEADER_WITH_BASIS = 'commitment_id,vendor_id,project_id,quota_cell_id,additional_valid_completes,deliver_by,cpi,currency,cpi_basis,capacity_basis,status,source_note,updated_at';
+  const STORED = 'CM-2602-01,VN-101,QP-2602,,120,2026-12-05T12:00:00Z,4.1,EUR,VALID_COMPLETE,INCREMENTAL,CONFIRMED,Confirmed by the vendor account manager by email.,2026-12-02T15:00:00Z';
 
   it('keeps confirmed, unconfirmed and unknown capacity apart', () => {
     const ds = freshSeed();
@@ -1120,10 +1126,10 @@ describe('applyCsvImport: vendor commitments', () => {
     const result = applyCsvImport(ds, KIND, file, ctx, meta);
     expect(result).toMatchObject({ ok: true, counts: counts({ created: 4 }), projectIds: ['QP-2601'] });
     expect(ds.commitments.slice(-4).map(({ source: _source, recordedAt: _recordedAt, ...rest }) => rest)).toEqual([
-      { commitmentId: 'CM-2601-01', vendorId: 'VN-101', projectId: 'QP-2601', quotaCellId: null, additionalValidCompletes: 50, deliverBy: '2026-12-08T12:00:00Z', cpi: 2.8, currency: 'GBP', status: 'CONFIRMED', sourceNote: 'Confirmed by email.', updatedAt: '2026-12-03T08:00:00Z' },
-      { commitmentId: 'CM-2601-02', vendorId: 'VN-102', projectId: 'QP-2601', quotaCellId: 'F', additionalValidCompletes: 30, deliverBy: null, cpi: null, currency: null, status: 'UNCONFIRMED', sourceNote: 'Verbal estimate, not in writing.', updatedAt: '2026-12-03T08:10:00Z' },
-      { commitmentId: 'CM-2601-03', vendorId: 'VN-102', projectId: 'QP-2601', quotaCellId: null, additionalValidCompletes: null, deliverBy: null, cpi: null, currency: null, status: 'UNKNOWN', sourceNote: null, updatedAt: '2026-12-03T08:20:00Z' },
-      { commitmentId: 'CM-2601-04', vendorId: 'VN-101', projectId: 'QP-2601', quotaCellId: null, additionalValidCompletes: null, deliverBy: null, cpi: null, currency: null, status: 'DECLINED', sourceNote: null, updatedAt: '2026-12-03T08:30:00Z' },
+      { commitmentId: 'CM-2601-01', vendorId: 'VN-101', projectId: 'QP-2601', quotaCellId: null, additionalValidCompletes: 50, deliverBy: '2026-12-08T12:00:00Z', cpi: 2.8, currency: 'GBP', cpiBasis: null, capacityBasis: null, status: 'CONFIRMED', sourceNote: 'Confirmed by email.', updatedAt: '2026-12-03T08:00:00Z' },
+      { commitmentId: 'CM-2601-02', vendorId: 'VN-102', projectId: 'QP-2601', quotaCellId: 'F', additionalValidCompletes: 30, deliverBy: null, cpi: null, currency: null, cpiBasis: null, capacityBasis: null, status: 'UNCONFIRMED', sourceNote: 'Verbal estimate, not in writing.', updatedAt: '2026-12-03T08:10:00Z' },
+      { commitmentId: 'CM-2601-03', vendorId: 'VN-102', projectId: 'QP-2601', quotaCellId: null, additionalValidCompletes: null, deliverBy: null, cpi: null, currency: null, cpiBasis: null, capacityBasis: null, status: 'UNKNOWN', sourceNote: null, updatedAt: '2026-12-03T08:20:00Z' },
+      { commitmentId: 'CM-2601-04', vendorId: 'VN-101', projectId: 'QP-2601', quotaCellId: null, additionalValidCompletes: null, deliverBy: null, cpi: null, currency: null, cpiBasis: null, capacityBasis: null, status: 'DECLINED', sourceNote: null, updatedAt: '2026-12-03T08:30:00Z' },
     ]);
     expect(model.validateDataset(ds)).toEqual([]);
     expect(performance.buildProjectVendors(ds, projectOf(ds, 'QP-2601')).capacity).toEqual({
@@ -1141,7 +1147,7 @@ describe('applyCsvImport: vendor commitments', () => {
   it('an identical row is unchanged', () => {
     const ds = freshSeed();
     const before = copy(ds.commitments);
-    expect(applyCsvImport(ds, KIND, csvFile(HEADER, [STORED]), ctx, meta)).toMatchObject({ ok: true, counts: counts({ unchanged: 1 }), changesNothing: true });
+    expect(applyCsvImport(ds, KIND, csvFile(HEADER_WITH_BASIS, [STORED]), ctx, meta)).toMatchObject({ ok: true, counts: counts({ unchanged: 1 }), changesNothing: true });
     expect(ds.commitments).toEqual(before);
   });
   it('a change needs a later updated_at, so older information never replaces newer', () => {
@@ -1149,7 +1155,7 @@ describe('applyCsvImport: vendor commitments', () => {
     const before = copy(ds.commitments);
     for (const updatedAt of ['2026-12-02T15:00:00Z', '2026-12-02T14:59:59Z', '2026-11-30T00:00:00Z']) {
       const row = STORED.replace(',120,', ',90,').replace('2026-12-02T15:00:00Z', updatedAt);
-      const result = applyCsvImport(ds, KIND, csvFile(HEADER, [row]), ctx, meta);
+      const result = applyCsvImport(ds, KIND, csvFile(HEADER_WITH_BASIS, [row]), ctx, meta);
       expect(result.errors).toEqual([{
         row: 2, field: 'updated_at', code: 'STALE_UPDATE',
         message: 'CM-2602-01 was last updated at 2026-12-02T15:00:00Z. A change needs a later updated_at, so older information never replaces newer.',
@@ -1160,9 +1166,9 @@ describe('applyCsvImport: vendor commitments', () => {
   it('a later update replaces the commitment and records what changed', () => {
     const ds = freshSeed();
     const row = STORED.replace(',120,', ',150,').replace(',CONFIRMED,', ',UNCONFIRMED,').replace('2026-12-02T15:00:00Z', '2026-12-03T08:00:00Z');
-    const result = applyCsvImport(ds, KIND, csvFile(HEADER, [row]), ctx, meta);
+    const result = applyCsvImport(ds, KIND, csvFile(HEADER_WITH_BASIS, [row]), ctx, meta);
     expect(result).toMatchObject({ ok: true, counts: counts({ updated: 1 }), projectIds: ['QP-2602'] });
-    expect(ds.commitments).toHaveLength(5);
+    expect(ds.commitments).toHaveLength(6);
     expect(ds.commitments.find((c) => c.commitmentId === 'CM-2602-01')).toMatchObject({ additionalValidCompletes: 150, status: 'UNCONFIRMED', updatedAt: '2026-12-03T08:00:00Z', recordedAt: meta.recordedAt, source: { kind: 'CSV', importId: result.importId } });
     expect(result.audit.summary.updated).toMatchObject([{
       collection: 'commitments', id: 'CM-2602-01',
@@ -1194,7 +1200,7 @@ describe('applyCsvImport: vendor commitments', () => {
     ]);
     expect(result.errors[0].message).toBe('CM-2602-01 already belongs to VN-101 on QP-2602.');
     // Row 10 is fine: a delivery promise is about the future. Nothing stored before was touched.
-    expect(ds.commitments.slice(0, 5)).toEqual(before);
+    expect(ds.commitments.slice(0, 6)).toEqual(before);
     expect(ds.imports).toEqual([]);
   });
 });

@@ -8,7 +8,9 @@
  * over-quotas, dropouts, starts) are derived with a seeded PRNG, so the same seed always
  * gives byte-identical output. The Phase 1 additions (quota groups, vendors, commitments,
  * pending review, source-reported incidence) are authored by hand and do not draw from the
- * PRNG, so the Phase 0 delivery figures are unchanged.
+ * PRNG, so the Phase 0 delivery figures are unchanged. So are the Phase 2 additions (the
+ * interlocked quota of QP-2605, the closing quota of QP-2608 and declared CPI billing bases):
+ * no project, snapshot or traffic figure changed.
  *
  *   node tools/build-seed.js          writes data/seed.json
  *   require('./build-seed').buildSeed()   returns the dataset object
@@ -95,7 +97,8 @@ const SCENARIOS = [
     vendors: [
       { vendorId: 'VN-101', allocatedCompletes: 600, cpi: 2.6, from: 4, gross: [281, 336, 393], rejected: [8, 10, 12], traffic: 0.35 },
       // This vendor reports completes only: its traffic outcomes stay unknown.
-      { vendorId: 'VN-102', allocatedCompletes: 400, cpi: 2.9, from: 4, gross: [187, 224, 262], rejected: [6, 7, 8], traffic: null },
+      // Its CPI has no declared billing basis, so no cost is ever calculated from it.
+      { vendorId: 'VN-102', allocatedCompletes: 400, cpi: 2.9, cpiBasis: null, from: 4, gross: [187, 224, 262], rejected: [6, 7, 8], traffic: null },
     ],
     commitments: [],
   },
@@ -122,9 +125,10 @@ const SCENARIOS = [
       { vendorId: 'VN-104', allocatedCompletes: null, cpi: null, from: 0, gross: [], rejected: [], traffic: null },
     ],
     commitments: [
-      { commitmentId: 'CM-2602-01', vendorId: 'VN-101', quotaCellId: null, additionalValidCompletes: 120, deliverBy: '2026-12-05T12:00:00Z', cpi: 4.1, status: 'CONFIRMED', sourceNote: 'Confirmed by the vendor account manager by email.', updatedAt: '2026-12-02T15:00:00Z' },
-      { commitmentId: 'CM-2602-02', vendorId: 'VN-103', quotaCellId: null, additionalValidCompletes: 80, deliverBy: '2026-12-05T12:00:00Z', cpi: 4.6, status: 'UNCONFIRMED', sourceNote: 'Verbal estimate; not confirmed in writing.', updatedAt: '2026-12-02T16:30:00Z' },
-      { commitmentId: 'CM-2602-03', vendorId: 'VN-104', quotaCellId: null, additionalValidCompletes: null, deliverBy: null, cpi: null, status: 'UNKNOWN', sourceNote: 'Capacity requested; no reply yet.', updatedAt: '2026-12-02T17:00:00Z' },
+      { commitmentId: 'CM-2602-01', vendorId: 'VN-101', quotaCellId: null, additionalValidCompletes: 120, deliverBy: '2026-12-05T12:00:00Z', cpi: 4.1, cpiBasis: 'VALID_COMPLETE', capacityBasis: 'INCREMENTAL', status: 'CONFIRMED', sourceNote: 'Confirmed by the vendor account manager by email.', updatedAt: '2026-12-02T15:00:00Z' },
+      // Quoted per GROSS complete: a cost for valid completes needs a stated rejection assumption.
+      { commitmentId: 'CM-2602-02', vendorId: 'VN-103', quotaCellId: null, additionalValidCompletes: 80, deliverBy: '2026-12-05T12:00:00Z', cpi: 4.6, cpiBasis: 'GROSS_COMPLETE', capacityBasis: 'INCREMENTAL', status: 'UNCONFIRMED', sourceNote: 'Verbal estimate; not confirmed in writing.', updatedAt: '2026-12-02T16:30:00Z' },
+      { commitmentId: 'CM-2602-03', vendorId: 'VN-104', quotaCellId: null, additionalValidCompletes: null, deliverBy: null, cpi: null, capacityBasis: 'UNKNOWN', status: 'UNKNOWN', sourceNote: 'Capacity requested; no reply yet.', updatedAt: '2026-12-02T17:00:00Z' },
     ],
   },
   {
@@ -186,8 +190,8 @@ const SCENARIOS = [
       { vendorId: 'VN-104', quotaCellId: 'A55P', gross: 33, rejected: 1 },
     ],
     commitments: [
-      { commitmentId: 'CM-2604-01', vendorId: 'VN-104', quotaCellId: 'A55P', additionalValidCompletes: 60, deliverBy: '2026-12-07T18:00:00Z', cpi: 140, status: 'CONFIRMED', sourceNote: 'Confirmed for the 55+ cell at a higher CPI.', updatedAt: '2026-12-02T10:00:00Z' },
-      { commitmentId: 'CM-2604-02', vendorId: 'VN-102', quotaCellId: 'A55P', additionalValidCompletes: 40, deliverBy: null, cpi: null, status: 'UNCONFIRMED', sourceNote: 'Vendor believes it can reach more 55+ respondents; no date given.', updatedAt: '2026-12-02T11:15:00Z' },
+      { commitmentId: 'CM-2604-01', vendorId: 'VN-104', quotaCellId: 'A55P', additionalValidCompletes: 60, deliverBy: '2026-12-07T18:00:00Z', cpi: 140, cpiBasis: 'VALID_COMPLETE', capacityBasis: 'INCREMENTAL', status: 'CONFIRMED', sourceNote: 'Confirmed for the 55+ cell at a higher CPI.', updatedAt: '2026-12-02T10:00:00Z' },
+      { commitmentId: 'CM-2604-02', vendorId: 'VN-102', quotaCellId: 'A55P', additionalValidCompletes: 40, deliverBy: null, cpi: null, capacityBasis: 'UNKNOWN', status: 'UNCONFIRMED', sourceNote: 'Vendor believes it can reach more 55+ respondents; no date given.', updatedAt: '2026-12-02T11:15:00Z' },
     ],
   },
   {
@@ -209,13 +213,34 @@ const SCENARIOS = [
     pending: [null, null, null, null, 64, 18, 26],
     incidence: [0.41, 0.4, 0.4, 0.39, 0.4, 0.41, 0.4],
     loi: [11.6, 11.4, 11.2, 11.1, 11.0, 11.0, 11.0],
-    quotaGroups: [],
-    quotaCompletes: {},
+    // Phase 2: an interlocked partition with one cell far behind. The cells sum to net valid
+    // at every snapshot, and three cells fall with the quality review (reopened requirements).
+    quotaGroups: [
+      {
+        groupId: 'gender-age', name: 'Gender x Age', kind: 'INTERLOCKED', dimensions: ['Gender', 'Age'], mutuallyExclusive: true, exhaustive: true,
+        cells: [
+          { cellId: 'F_18_44', label: 'Female, 18-44', attributes: { Gender: 'Female', Age: '18-44' }, target: 150, enforcement: 'HARD' },
+          { cellId: 'F_45P', label: 'Female, 45+', attributes: { Gender: 'Female', Age: '45+' }, target: 150, enforcement: 'HARD' },
+          { cellId: 'M_18_44', label: 'Male, 18-44', attributes: { Gender: 'Male', Age: '18-44' }, target: 150, enforcement: 'HARD' },
+          { cellId: 'M_45P', label: 'Male, 45+', attributes: { Gender: 'Male', Age: '45+' }, target: 150, enforcement: 'HARD' },
+        ],
+      },
+    ],
+    quotaCompletes: {
+      F_18_44: [22, 45, 68, 89, 108, 107, 122],
+      F_45P: [20, 42, 63, 82, 99, 98, 113],
+      M_18_44: [12, 22, 29, 34, 38, 35, 41],
+      M_45P: [24, 50, 78, 105, 130, 130, 146],
+    },
     vendors: [
       { vendorId: 'VN-103', allocatedCompletes: 350, cpi: 3.1, from: 4, gross: [236, 274, 310], rejected: [22, 86, 92], pending: [52, 14, 21], traffic: 0.41 },
       { vendorId: 'VN-101', allocatedCompletes: 250, cpi: 3.4, from: 4, gross: [169, 196, 220], rejected: [8, 14, 16], pending: [12, 4, 5], traffic: 0.39 },
     ],
-    commitments: [],
+    // Phase 2: a CONFIRMED commitment that is NOT incremental. The vendor confirms it will finish its
+    // remaining allocation: normal delivery that the baseline pace already projects, never added to it.
+    commitments: [
+      { commitmentId: 'CM-2605-01', vendorId: 'VN-101', quotaCellId: null, additionalValidCompletes: 40, deliverBy: '2026-12-06T12:00:00Z', cpi: 3.4, cpiBasis: 'VALID_COMPLETE', capacityBasis: 'INCLUDED_IN_BASELINE', status: 'CONFIRMED', sourceNote: 'Vendor confirms it will complete its remaining allocation on the current schedule.', updatedAt: '2026-12-02T09:00:00Z' },
+    ],
   },
   {
     scenario: 'STALE_DATA',
@@ -278,8 +303,19 @@ const SCENARIOS = [
     incidence: [0.51, 0.5, 0.5, 0.49, 0.5, 0.5],
     loi: [8.3, 8.2, 8.2, 8.2, 8.2, 8.2],
     qualifiedOverQuotas: true,
-    quotaGroups: [],
-    quotaCompletes: {},
+    // Phase 2: the total target was covered (512 of 500) but the hard 18-34 cell closed 12 short.
+    quotaGroups: [
+      marginal('age', 'Age', 'Age', [
+        { cellId: 'A18_34', label: '18-34', target: 150 },
+        { cellId: 'A35_54', label: '35-54', target: 200 },
+        { cellId: 'A55P', label: '55+', target: 150 },
+      ]),
+    ],
+    quotaCompletes: {
+      A18_34: [22, 50, 78, 104, 125, 138],
+      A35_54: [38, 90, 140, 186, 212, 214],
+      A55P: [28, 65, 104, 138, 157, 160],
+    },
     vendors: [],
     commitments: [],
   },
@@ -396,7 +432,7 @@ function buildSeed() {
     for (const v of s.vendors) {
       allocations.push({
         allocationId: `${id}:${v.vendorId}`, projectId: id, vendorId: v.vendorId, allocatedCompletes: v.allocatedCompletes,
-        cpi: v.cpi, currency: v.cpi === null ? null : s.project.currency, status: 'ACTIVE',
+        cpi: v.cpi, currency: v.cpi === null ? null : s.project.currency, cpiBasis: v.cpi === null ? null : v.cpiBasis === undefined ? 'VALID_COMPLETE' : v.cpiBasis, status: 'ACTIVE',
         recordedAt: recordedAfter(s.project.startAt), source: { ...SEED_SOURCE },
       });
       v.gross.forEach((gross, k) => {
@@ -435,7 +471,7 @@ function buildSeed() {
     for (const c of s.commitments) {
       commitments.push({
         commitmentId: c.commitmentId, vendorId: c.vendorId, projectId: id, quotaCellId: c.quotaCellId, additionalValidCompletes: c.additionalValidCompletes,
-        deliverBy: c.deliverBy, cpi: c.cpi, currency: c.cpi === null ? null : s.project.currency, status: c.status, sourceNote: c.sourceNote,
+        deliverBy: c.deliverBy, cpi: c.cpi, currency: c.cpi === null ? null : s.project.currency, cpiBasis: c.cpiBasis ?? null, capacityBasis: c.capacityBasis ?? null, status: c.status, sourceNote: c.sourceNote,
         updatedAt: c.updatedAt, recordedAt: recordedAfter(c.updatedAt), source: { ...SEED_SOURCE },
       });
     }

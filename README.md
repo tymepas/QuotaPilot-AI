@@ -14,8 +14,11 @@ Built for the *Build Without APIs* AI Hackathon (5 December 2026). The backend i
 classes; [GraftCode Gateway](https://graftcode.com) exposes their public methods as a generated typed
 client (a "Graft") and as native MCP tools. No REST layer was written.
 
-> **Status: Phase 0 complete on `main`. Phase 1 accepted, committed and pushed on the branch
-> `feature/phase-1-fieldwork-intelligence` (not merged).** Saving changes is switched
+> **Status: Phases 0 and 1 complete and merged into `main` (merge commit `07f1fcd`). Phase 2,
+> analytics and a read-only recovery simulator, is implemented on `feature/phase-2-analytics-recovery`
+> provisionally accepted, committed and pushed to that branch (not merged); see
+> [docs/PHASE2_ANALYTICS.md](docs/PHASE2_ANALYTICS.md).**
+> Saving changes is switched
 > on only when the Gateway's network isolation is verified and operator access is set up; the write
 > and persistence paths were verified end to end against a real Gateway. See
 > [docs/DEVELOPMENT_PROGRESS.md](docs/DEVELOPMENT_PROGRESS.md) for what is implemented, what was
@@ -73,10 +76,10 @@ Browser ──HTTP──▶ Next.js 16 server (web/), bound to 127.0.0.1
               GraftCode Gateway 1.5.1 (gg.exe, native Windows, embedded Node.js 22)
                     │  loads services/fieldwork (CommonJS)
                     ▼
-              FieldworkService     read + preview   ─┐
+              FieldworkService     read + preview + analytics/simulation (read-only) ─┐
               FieldworkOperations  changes (grant)  ─┴─ calculations.js (pure) ── JSON store + audit trail
                     ▲
-MCP clients ──HTTP──┘  http://127.0.0.1:81/mcp   (the same 19 methods as MCP tools)
+MCP clients ──HTTP──┘  http://127.0.0.1:81/mcp   (the same 27 methods as MCP tools)
 ```
 
 The browser never talks to the Gateway and never sees a credential. All figures are calculated once,

@@ -327,6 +327,7 @@ At most one active observation per project, cell and time.
 | Allocation | `allocationId`, `projectId`, `vendorId` | string | One allocation per vendor per project |
 | Allocation | `allocatedCompletes` | integer or `null` | Valid completes allocated. `null` = not reported |
 | Allocation | `cpi`, `currency` | number, string or `null` | Agreed cost per interview. `currency` is required when `cpi` is given |
+| Allocation | `cpiBasis` | `VALID_COMPLETE`, `GROSS_COMPLETE` or `null` | Phase 2. What one CPI unit pays for; `null` (or absent in older records) = not declared, and no cost is calculated from the CPI. Requires `cpi`. CSV column `cpi_basis` |
 | Allocation | `status` | enum | `ACTIVE` (default), `PAUSED`, `CLOSED` |
 | Allocation | `recordedAt`, `source` | | Updated when the allocation changes; the audit event keeps the values before and after |
 
@@ -358,6 +359,8 @@ Each combination of project, vendor and cell is its own cumulative series.
 | `additionalValidCompletes` | integer or `null` | Required when `CONFIRMED` | `null` = capacity unknown |
 | `deliverBy` | timestamp or `null` | No | `null` = not stated |
 | `cpi`, `currency` | number, string or `null` | No | |
+| `cpiBasis` | enum or `null` | No | Phase 2: `VALID_COMPLETE` or `GROSS_COMPLETE`; `null` = not declared. Requires `cpi`. CSV column `cpi_basis` |
+| `capacityBasis` | enum or `null` | No | Phase 2: `INCREMENTAL` (additional to normal delivery), `INCLUDED_IN_BASELINE` (already part of normal delivery, never added to a projection) or `UNKNOWN`; `null` or absent = unknown, never read as incremental. Independent of `status`. CSV column `capacity_basis` |
 | `status` | enum | Yes | `CONFIRMED`, `UNCONFIRMED`, `UNKNOWN`, `DECLINED` |
 | `sourceNote` | string or `null` | No | Where the information came from |
 | `updatedAt` | timestamp | Yes | When the vendor last gave this information. A change needs a later value |
@@ -498,10 +501,12 @@ every write. A failure returns `DATA_INVALID` (or `CHANGE_REJECTED` for a write)
 | QP-2602 | EV Purchase Intent Study | Germany | 800 | Deadline pace shortfall | Critical | Three vendors, one with no allocation size and no observations; commitments: 120 confirmed, 80 unconfirmed, one unknown |
 | QP-2603 | B2B Cloud Infrastructure Decision-Makers | US | 400 | Declining incidence | At risk | Soft launch on the first day: one snapshot predates full launch and is left out of the pace. No CPI or budget |
 | QP-2604 | Snack Brand Health Monitor - Q4 | India | 1,200 | Quota imbalance | Watch | Hard "Age band" group with a lagging 55+ cell; soft, non-exhaustive "Metro minimum" group; vendor-by-quota observations and commitments for the 55+ cell |
-| QP-2605 | Telehealth Usage and Attitudes | US | 600 | Quality rejections | At risk | Net valid falls between two snapshots; pending review reported from the fifth snapshot; project override `rejection.atRiskRatePct` = 8 |
+| QP-2605 | Telehealth Usage and Attitudes | US | 600 | Quality rejections | At risk | Net valid falls between two snapshots; pending review reported from the fifth snapshot; project override `rejection.atRiskRatePct` = 8. Phase 2: interlocked Gender x Age partition with a critical Male 18-44 cell and three cells that fall with the quality review |
 | QP-2606 | Streaming Bundle Pricing Test | Brazil | 700 | Stale data | Insufficient data | Median LOI not reported in the last three snapshots; source-reported incidence kept beside the calculated one |
 | QP-2607 | Luxury Travel Segmentation | UAE | 600 | Soft launch | Soft launch review | Expected update interval of 8 hours; soft launch findings |
-| QP-2608 | Grocery Delivery Concept Test | Australia | 500 | Completed | Completed | Incidence Policy B with qualified over-quotas; closed 12 above target, within the 5% tolerance |
+| QP-2608 | Grocery Delivery Concept Test | Australia | 500 | Completed | Completed | Incidence Policy B with qualified over-quotas; closed 12 above target, within the 5% tolerance. Phase 2: hard Age partition whose 18-34 cell closed 12 short, so the target was covered but not delivered as specified |
+
+Phase 2 changed no project, snapshot, traffic or vendor figure: the seed now has 112 quota observations (66 before) and declared CPI billing bases (VN-102 on QP-2601 deliberately undeclared; CM-2602-02 quoted per gross complete), a declared capacity basis on every commitment, and a sixth commitment, CM-2605-01 (confirmed, already included in normal delivery). See [PHASE2_ANALYTICS.md](PHASE2_ANALYTICS.md#scenarios).
 
 Synthetic vendors: `VN-101` Panelwise Global, `VN-102` OpinionGrid, `VN-103` SampleHarbor, `VN-104`
 Respondia Research Panels. Allocations: QP-2601 (VN-101, VN-102), QP-2602 (VN-101, VN-103, VN-104),

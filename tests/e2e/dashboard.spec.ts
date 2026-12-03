@@ -29,14 +29,17 @@ test.describe("Command Centre", () => {
     await expect(nav.getByRole("link", { name: "Project Monitoring" })).toBeVisible();
     await expect(nav.getByRole("link", { name: "Register Project" })).toHaveAttribute("href", "/projects/new");
     await expect(nav.getByRole("link", { name: "Import Data" })).toHaveAttribute("href", "/import");
+    // Phase 2 modules are live links.
+    await expect(nav.getByRole("link", { name: "Vendor Intelligence" })).toHaveAttribute("href", "/vendors");
+    await expect(nav.getByRole("link", { name: "Recovery Simulator" })).toHaveAttribute("href", "/recovery");
     // Later-phase modules are labelled as planned and are not links.
-    await expect(nav.getByText("Recovery Engine")).toBeVisible();
-    await expect(nav.getByRole("link", { name: /Recovery Engine|AI Fieldwork Copilot|Quota Intelligence/ })).toHaveCount(0);
+    await expect(nav.getByText("AI Fieldwork Copilot")).toBeVisible();
+    await expect(nav.getByRole("link", { name: /AI Fieldwork Copilot|Communications/ })).toHaveCount(0);
 
     // The status indicator reports a real Graft call and a real MCP tools/list.
     const status = page.getByTestId("connection-status");
     await expect(status).toHaveAttribute("data-state", "connected");
-    await expect(status).toContainText("Graft + MCP (19 tools)");
+    await expect(status).toContainText("Graft + MCP (27 tools)");
     await expect(page.getByText("Synthetic demonstration data")).toBeVisible();
   });
 
@@ -129,6 +132,9 @@ test.describe("Command Centre", () => {
     await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Project Monitoring" }).click();
     await expect(page).toHaveURL(/\/projects$/);
     await expect(page.getByRole("heading", { level: 1, name: "Project Monitoring" })).toBeVisible();
-    await expect(page.getByTestId("project-table").locator("tbody tr")).toHaveCount(8);
+    // Phase 2: the monitoring page has its own filterable, sortable table of the same projects, in the same priority order.
+    await expect(page.getByTestId("monitor-table").locator("tbody tr")).toHaveCount(8);
+    const ids = await page.getByTestId("monitor-table").locator("tbody tr").evaluateAll((rows) => rows.map((r) => r.getAttribute("data-testid")?.replace("monitor-row-", "")));
+    expect(ids).toEqual(FIXTURE.priorityOrder);
   });
 });

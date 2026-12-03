@@ -1,7 +1,7 @@
 "use client";
 
 import {
-  Bot, ClipboardPlus, FileUp, FolderKanban, Gauge, LayoutDashboard, LifeBuoy, Menu, MessagesSquare, PieChart, Users, X, type LucideIcon,
+  Bot, ClipboardPlus, FileUp, FolderKanban, LayoutDashboard, LifeBuoy, Menu, MessagesSquare, Users, X, type LucideIcon,
 } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -17,17 +17,15 @@ interface NavItem {
 /** Modules that work today. */
 const ACTIVE: NavItem[] = [
   { label: "Command Centre", href: "/", icon: LayoutDashboard, match: (p) => p === "/" },
-  { label: "Project Monitoring", href: "/projects", icon: FolderKanban, match: (p) => p.startsWith("/projects") && p !== "/projects/new" },
+  { label: "Project Monitoring", href: "/projects", icon: FolderKanban, match: (p) => p.startsWith("/projects") && p !== "/projects/new" && !p.endsWith("/recovery") },
+  { label: "Vendor Intelligence", href: "/vendors", icon: Users, match: (p) => p.startsWith("/vendors") },
+  { label: "Recovery Simulator", href: "/recovery", icon: LifeBuoy, match: (p) => p.startsWith("/recovery") || (p.startsWith("/projects/") && p.endsWith("/recovery")) },
   { label: "Register Project", href: "/projects/new", icon: ClipboardPlus, match: (p) => p === "/projects/new" },
   { label: "Import Data", href: "/import", icon: FileUp, match: (p) => p.startsWith("/import") },
 ];
 
 /** Later-phase modules: shown for orientation, clearly not operational, not links. */
 const PLANNED: NavItem[] = [
-  { label: "Survey Performance", icon: Gauge },
-  { label: "Quota Intelligence", icon: PieChart },
-  { label: "Vendor Intelligence", icon: Users },
-  { label: "Recovery Engine", icon: LifeBuoy },
   { label: "AI Fieldwork Copilot", icon: Bot },
   { label: "Communications", icon: MessagesSquare },
 ];
@@ -91,7 +89,7 @@ export function Sidebar() {
       <div className="px-1"><Brand /></div>
       <NavList />
       <p className="mt-auto px-3 text-[11px] leading-relaxed text-slate-400">
-        Phase 1 · synthetic data. QuotaPilot monitors surveys that are already in fieldwork; it does not create or launch surveys.
+        Phase 2 · synthetic data. QuotaPilot monitors surveys that are already in fieldwork; it does not create or launch surveys.
       </p>
     </aside>
   );

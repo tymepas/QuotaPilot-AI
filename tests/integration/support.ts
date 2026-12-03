@@ -27,6 +27,11 @@ export const READ_METHODS = [
   "getProjectVendors", "getAuditTrail", "getRegistrationOptions", "listImportTemplates", "getImportTemplate",
 ];
 export const PREVIEW_METHODS = ["previewProjectRegistration", "previewSnapshot", "previewCsvImport"];
+/** Phase 2 analytics and recovery simulation: read-only methods of FieldworkService. */
+export const ANALYSIS_METHODS = [
+  "getPortfolioIntelligence", "getSurveyPerformance", "getQuotaIntelligence", "getVendorIntelligence", "getQualityIntelligence",
+  "getDeliveryForecast", "getRecoveryOptions", "simulateRecoveryScenario",
+];
 export const WRITE_METHODS = ["registerProject", "recordSnapshot", "importCsv", "recordSoftLaunchReview", "updateFieldworkStage"];
 export const PROJECT_IDS = ["QP-2601", "QP-2602", "QP-2603", "QP-2604", "QP-2605", "QP-2606", "QP-2607", "QP-2608"];
 

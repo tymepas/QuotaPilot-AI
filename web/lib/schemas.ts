@@ -46,7 +46,8 @@ export const healthSchema = z.object({
   }),
   clock: z.object({ mode: str, referenceTime: nullableStr, fixed: bool }),
   rulesVersion: str,
-  methods: z.object({ read: z.array(str), preview: z.array(str), write: z.array(str) }),
+  analyticsVersion: str,
+  methods: z.object({ read: z.array(str), preview: z.array(str), analysis: z.array(str), write: z.array(str) }),
 });
 
 export const projectSummarySchema = z.object({
@@ -423,7 +424,7 @@ const capacitySchema = z.object({
 export const vendorViewSchema = z.object({
   vendorId: str,
   vendorName: str,
-  allocation: z.object({ allocatedCompletes: nullableInt, cpi: nullableNum, currency: nullableStr, status: str }).nullable(),
+  allocation: z.object({ allocatedCompletes: nullableInt, cpi: nullableNum, currency: nullableStr, cpiBasis: nullableStr.optional(), status: str }).nullable(),
   observationCount: int,
   latest: z.object({
     observationId: str,
@@ -643,3 +644,601 @@ export type Problem = z.infer<typeof problemSchema>;
 export type Preview = z.infer<typeof previewSchema>;
 export type Saved = z.infer<typeof savedSchema>;
 export type ImpactSummary = z.infer<typeof impactSummarySchema>;
+
+// ------------------------------------------------------------------------------------------
+// Phase 2: analytics and recovery simulation. Every figure is the backend's; these schemas
+// only check the shape of what the generated Graft client returned.
+// ------------------------------------------------------------------------------------------
+
+export const severitySchema = z.enum(["CRITICAL", "AT_RISK", "WATCH", "INFO"]);
+export const findingBasisSchema = z.enum(["OBSERVED", "CALCULATED", "PROJECTION", "MISSING_DATA", "HUMAN_DECISION"]);
+const linkSchema = z.object({ view: str, href: str });
+
+export const findingSchema = z.object({
+  code: str,
+  severity: severitySchema,
+  basis: findingBasisSchema,
+  message: str,
+  evidence: z.unknown().nullable(),
+  hypotheses: z.array(str).optional(),
+  hypothesisNote: str.optional(),
+  nextStep: str.optional(),
+  link: linkSchema.optional(),
+});
+
+const analyticsContextSchema = z.object({
+  projectId: str,
+  projectName: str,
+  fieldworkStage: stageSchema,
+  timezone: str,
+  referenceTime: str,
+  rulesVersion: str,
+  analyticsVersion: str,
+  synthetic: bool,
+});
+
+const countTotalSchema = z.object({ value: int, projectsReporting: int, projectsInScope: int, complete: bool });
+
+export const portfolioRowSchema = projectSummarySchema.extend({
+  expectedIncidencePct: num,
+  observedIncidencePct: nullableNum,
+  incidenceBasis: str,
+  incidencePolicy: str,
+  sourceReportedIncidencePct: nullableNum,
+  expectedLoiMinutes: num,
+  observedLoiMinutes: nullableNum,
+  grossCompletes: nullableInt,
+  rejectedCompletes: nullableInt,
+  projectionKind: str,
+  projectedNetAtDeadline: nullableInt,
+  hardQuotaCellsFlagged: int,
+  criticalQuotaCells: int,
+  quotaDeliveryStatus: str,
+  attentionCount: int,
+  topAttention: nullableStr,
+});
+
+export const attentionItemSchema = z.object({
+  itemId: str,
+  projectId: str,
+  projectName: str,
+  clientName: str,
+  severity: severitySchema,
+  code: str,
+  title: str,
+  message: str,
+  evidence: z.unknown().nullable(),
+  observedAt: nullableStr,
+  deadlineAt: str,
+  remainingDays: num,
+  nextStep: str,
+  link: linkSchema,
+  source: z.literal("RULE_BASED"),
+});
+
+export const portfolioIntelligenceSchema = z.object({
+  referenceTime: str,
+  rulesVersion: str,
+  analyticsVersion: str,
+  filtersApplied: z.record(str, z.unknown()),
+  scope: z.object({ projectsInScope: int, activeProjectsInScope: int, completedProjectsInScope: int, totalProjects: int, description: str }),
+  kpis: z.object({
+    activeProjects: int,
+    onTrack: int,
+    watch: int,
+    atRisk: int,
+    watchOrAtRisk: int,
+    critical: int,
+    insufficientData: int,
+    softLaunchReview: int,
+    targetSample: int,
+    grossCompletes: countTotalSchema,
+    netValidCompletes: countTotalSchema,
+    confirmedRejections: countTotalSchema,
+    outstandingSample: countTotalSchema,
+    pendingReview: countTotalSchema,
+    completionPct: nullableNum,
+    upcomingDeadlines: z.object({
+      horizonDays: num,
+      count: int,
+      projects: z.array(z.object({ projectId: str, projectName: str, deadlineAt: str, remainingDays: num, riskLevel: riskLevelSchema, projectedShortfall: nullableInt })),
+    }),
+    criticalQuotaCells: z.object({ count: int, projectIds: z.array(str) }),
+    projectsRequiringIntervention: z.object({ count: int, projectIds: z.array(str), definition: str }),
+    freshness: z.record(str, int),
+    riskDistribution: z.array(z.object({ level: riskLevelSchema, label: str, count: int })),
+    notes: z.record(str, str),
+  }),
+  attention: z.object({ total: int, items: z.array(attentionItemSchema), note: str }),
+  projects: z.array(portfolioRowSchema),
+  filterOptions: z.object({
+    clients: z.array(str),
+    markets: z.array(str),
+    stages: z.array(stageSchema),
+    risks: z.array(z.object({ level: riskLevelSchema, label: str })),
+    freshness: z.array(freshnessStatusSchema),
+    sortable: z.array(str),
+  }),
+});
+
+const incidenceRateSchema = z.object({ pct: nullableNum, numerator: nullableInt, denominator: nullableInt, reason: nullableStr });
+const deviationSchema = z.object({ points: nullableNum, relativePct: nullableNum });
+
+export const surveyPerformanceSchema = z.object({
+  context: analyticsContextSchema,
+  traffic: z.object({
+    asOf: nullableStr,
+    snapshotId: nullableStr,
+    starts: nullableInt,
+    categories: z.array(z.object({ key: str, label: str, count: nullableInt, reported: bool, shareOfStartsPct: nullableNum })),
+    qualifiedOverQuotas: nullableInt.optional(),
+    inProgress: z.object({ exact: nullableInt, upperBound: nullableInt, isExact: bool, shareOfStartsPct: nullableNum, unreported: z.array(str) }).nullable(),
+    complete: bool,
+    unreported: z.array(str),
+    qualityOfGrossCompletes: z.object({
+      grossCompletes: int, confirmedRejections: int, pendingReview: nullableInt, netValidCompletes: nullableInt, reviewedOrAcceptedNotPending: nullableInt,
+    }).nullable(),
+    note: str,
+  }),
+  conversion: z.object({ pct: nullableNum, definition: str }),
+  incidence: z.object({
+    policy: str,
+    policyLabel: str,
+    definition: str,
+    denominatorDefinition: str,
+    expectedPct: num,
+    minScreened: int,
+    cumulative: incidenceRateSchema.extend({ asOf: nullableStr, snapshotId: nullableStr, graded: z.boolean().nullable(), deviation: deviationSchema }),
+    earlier: incidenceRateSchema.extend({ toSnapshotId: str, toAt: str, graded: z.boolean().nullable(), scope: str }).nullable(),
+    recent: incidenceRateSchema.extend({ fromSnapshotId: str, toSnapshotId: str, hours: num, graded: z.boolean().nullable(), deviation: deviationSchema, scope: str }).nullable(),
+    sourceReported: z.object({ pct: nullableNum, ratioToExpected: nullableNum, note: str }),
+    comparability: z.object({ compatible: bool, definitionBreaks: z.array(z.object({ atSnapshotId: str, at: str, from: str, to: str })), note: str }),
+    deviationNote: str,
+  }),
+  loi: z.object({
+    statistic: str,
+    unit: str,
+    scope: str,
+    expectedMinutes: num,
+    observedMinutes: nullableNum,
+    observedAt: nullableStr,
+    lastReportedMinutes: nullableNum,
+    lastReportedAt: nullableStr,
+    ratioToExpected: nullableNum,
+    deviationMinutes: nullableNum,
+    deviationPct: nullableNum,
+    toleranceRatio: num,
+    aboveTolerance: z.boolean().nullable(),
+    series: z.array(z.object({ snapshotId: str, snapshotAt: str, medianLoiMinutes: nullableNum })),
+    note: str,
+  }),
+  series: z.array(z.object({
+    snapshotId: str,
+    snapshotAt: str,
+    localDate: nullableStr,
+    beforeFullLaunch: bool,
+    starts: nullableInt,
+    grossCompletes: int,
+    rejectedCompletes: int,
+    netValidCompletes: nullableInt,
+    remainingSample: nullableInt,
+    pendingReviewCompletes: nullableInt,
+    terminates: nullableInt,
+    overQuotas: nullableInt,
+    dropouts: nullableInt,
+    technicalFailures: nullableInt,
+    cumulativeIncidencePct: nullableNum,
+    incidenceBasis: str,
+    reportedIncidencePct: nullableNum,
+    medianLoiMinutes: nullableNum,
+  })),
+  intervals: z.array(z.object({
+    fromSnapshotId: str,
+    toSnapshotId: str,
+    fromAt: str,
+    toAt: str,
+    hours: num,
+    beforeFullLaunch: bool,
+    changes: z.record(str, nullableInt),
+    netValidFell: bool,
+    incidence: incidenceRateSchema.extend({ belowMinimumVolume: z.boolean().nullable() }),
+    shareOfStartsPct: z.object({ terminates: nullableNum, overQuotas: nullableNum, dropouts: nullableNum }),
+  })),
+  calendarDays: z.object({
+    supported: bool,
+    timezone: str,
+    convention: str,
+    reason: str.optional(),
+    message: str,
+    truncated: bool.optional(),
+    days: z.array(z.object({
+      date: str,
+      startUtc: str,
+      endUtc: str,
+      dayLengthHours: int,
+      kind: z.enum(["NO_OBSERVATION", "FIRST_OBSERVED_DAY", "CONSECUTIVE_DAY_CHANGE", "MULTI_DAY_INTERVAL"]),
+      observationCount: int,
+      lastSnapshotId: nullableStr,
+      lastObservedAt: nullableStr,
+      cumulative: z.object({ grossCompletes: int, rejectedCompletes: int, netValidCompletes: nullableInt }).nullable(),
+      change: z.object({
+        fromSnapshotId: str,
+        fromAt: str,
+        toAt: str,
+        intervalHours: num,
+        spansDays: int,
+        grossCompletes: nullableInt,
+        rejectedCompletes: nullableInt,
+        netValidCompletes: nullableInt,
+        estimatedNetPerDay: nullableNum,
+        estimateLabel: nullableStr,
+      }).nullable(),
+    })),
+  }),
+  checkpoints: z.object({
+    thresholdsPct: z.array(num),
+    note: str,
+    items: z.array(z.object({
+      checkpointPct: num,
+      thresholdCompletes: int,
+      reached: bool,
+      remainingToCheckpoint: nullableInt,
+      observation: z.object({
+        snapshotId: str,
+        snapshotAt: str,
+        localDate: nullableStr,
+        reachedAfter: str,
+        reachedBy: str,
+        hoursSinceStart: num,
+        elapsedSharePct: nullableNum,
+        netValidCompletes: nullableInt,
+        grossCompletes: int,
+        rejectedCompletes: int,
+        rejectionRatePct: nullableNum,
+        cumulativeIncidencePct: nullableNum,
+        medianLoiMinutes: nullableNum,
+        fellBelowLaterAt: nullableStr,
+      }).nullable(),
+    })),
+  }),
+  corrections: z.object({ supersededCount: int, note: str, superseded: z.array(z.object({ snapshotId: str, snapshotAt: str, supersededBy: nullableStr })) }),
+  findings: z.array(findingSchema),
+});
+
+export const cellStatusSchema = z.enum(["MET", "ON_TRACK", "WATCH", "AT_RISK", "CRITICAL", "INSUFFICIENT_DATA", "CLOSED_UNMET", "NOT_PROJECTED"]);
+
+export const quotaCellIntelSchema = z.object({
+  groupId: str,
+  groupName: str,
+  cellId: str,
+  label: str,
+  attributes: z.record(str, str),
+  enforcement: z.enum(["HARD", "SOFT"]),
+  target: int,
+  validCompletes: nullableInt,
+  observedAt: nullableStr,
+  latestObservationId: nullableStr,
+  remainingSample: nullableInt,
+  completionPct: nullableNum,
+  lagPoints: nullableNum,
+  freshness: z.object({ status: str, ageHours: nullableNum }),
+  pace: z.object({ requiredPerDay: nullableNum, observedPerDay: nullableNum, fromObservationId: nullableStr, toObservationId: nullableStr, elapsedHours: nullableNum, basis: str }),
+  projection: z.object({ projectedAtDeadline: int, projectedShortfall: int, targetCappedAttainment: int, projectedCompletionPct: nullableNum }).nullable(),
+  status: cellStatusSchema,
+  reasons: z.array(z.object({ code: str, message: str })),
+  peak: z.object({ validCompletes: int, observedAt: str }).nullable(),
+  reopenedBy: int,
+  falls: z.array(z.object({ fromObservationId: str, toObservationId: str, fromAt: str, toAt: str, fall: int })),
+  history: z.array(z.object({ observationId: str, observedAt: str, validCompletes: int })),
+  vendors: z.array(z.object({ vendorId: str, vendorName: str, observationId: str, observedAt: str, grossCompletes: int, rejectedCompletes: nullableInt, validCompletes: nullableInt })),
+  commitments: z.array(z.object({ commitmentId: str, vendorId: str, status: str, additionalValidCompletes: nullableInt, deliverBy: nullableStr })),
+});
+
+const outstandingRequirementSchema = z.object({
+  groupId: str, groupName: str, cellId: str, label: str, status: cellStatusSchema, target: int, validCompletes: nullableInt,
+  remainingSample: nullableInt, projectedShortfall: nullableInt, requiredPerDay: nullableNum, observedPerDay: nullableNum,
+});
+
+const jointFeasibilitySchema = z.object({ status: z.enum(["NOT_APPLICABLE", "NOT_ESTABLISHED", "OBSERVED"]), message: str, unobservedPairs: z.array(z.array(str)).optional() });
+
+export const quotaIntelligenceSchema = z.object({
+  context: analyticsContextSchema,
+  tracked: bool,
+  reported: bool,
+  targetSample: int,
+  netValidCompletes: nullableInt,
+  targetCovered: z.boolean().nullable(),
+  deliveryStatus: str,
+  summary: z.object({
+    groups: int, cells: int, hardCells: int, hardCellsMet: int, hardCellsUnmet: int, hardCellsUnknown: int, critical: int, atRisk: int, watch: int, softCells: int,
+  }),
+  jointFeasibility: jointFeasibilitySchema,
+  groups: z.array(z.object({
+    groupId: str,
+    name: str,
+    kind: z.enum(["MARGINAL", "INTERLOCKED"]),
+    dimensions: z.array(str),
+    mutuallyExclusive: bool,
+    exhaustive: bool,
+    reconciliation: z.object({
+      applicable: bool, reason: nullableStr, targetsMatchProject: z.boolean().nullable(), completesMatchProject: z.boolean().nullable(),
+      cellTargetTotal: nullableInt, cellCompletesTotal: nullableInt,
+    }).nullable(),
+    remainingSample: nullableInt,
+    remainingNote: str,
+    hardCells: int,
+    hardCellsUnmet: int,
+    matrix: z.object({ rowDimension: str, columnDimension: str, rows: z.array(str), columns: z.array(str), cells: z.array(z.array(nullableStr)) }).nullable(),
+    cells: z.array(quotaCellIntelSchema),
+  })),
+  outstandingHardRequirements: z.array(outstandingRequirementSchema),
+  findings: z.array(findingSchema),
+  notes: z.array(str),
+});
+
+const commitmentIntelSchema = z.object({
+  commitmentId: str,
+  quotaCellId: nullableStr,
+  additionalValidCompletes: nullableInt,
+  deliverBy: nullableStr,
+  cpi: nullableNum,
+  currency: nullableStr,
+  cpiBasis: nullableStr,
+  capacityBasis: nullableStr,
+  status: z.enum(["CONFIRMED", "UNCONFIRMED", "UNKNOWN", "DECLINED"]),
+  sourceNote: nullableStr,
+  updatedAt: str,
+  ageHours: num,
+  possiblyOutOfDate: bool,
+  timing: z.enum(["BEFORE_DEADLINE", "AFTER_DEADLINE", "NOT_STATED"]),
+  scope: z.enum(["PROJECT", "QUOTA_CELL"]),
+});
+
+export const vendorIntelligenceSchema = z.object({
+  context: analyticsContextSchema,
+  scope: z.literal("PROJECT"),
+  tracked: bool,
+  vendorCount: int,
+  incidencePolicy: str,
+  vendors: z.array(vendorViewSchema.omit({ commitments: true }).extend({
+    graded: z.object({ rejection: z.boolean().nullable(), incidence: z.boolean().nullable() }),
+    pace: z.object({ observedValidPerDay: nullableNum, elapsedHours: nullableNum, fromObservationId: nullableStr, toObservationId: nullableStr, basis: str }),
+    freshness: z.object({ status: str, ageHours: nullableNum, latestObservedAt: nullableStr }),
+    coverage: z.object({ reporting: bool, missingFields: z.array(str) }),
+    commitments: z.array(commitmentIntelSchema),
+    capacityBreakdown: z.object({
+      allocatedCompletes: nullableInt, deliveredValidCompletes: nullableInt, remainingAllocation: nullableInt, confirmedAdditional: int,
+      confirmedIncremental: int, confirmedIncludedInBaseline: int, unconfirmedAdditional: int, unknownCapacityRecords: int, declinedRecords: int, note: str,
+    }),
+  })),
+  comparison: z.object({
+    basis: str,
+    rejection: z.object({
+      minGrossCompletes: int,
+      rows: z.array(z.object({ vendorId: str, vendorName: str, rejectionRatePct: num, grossCompletes: int, othersPooledRatePct: nullableNum, gapPoints: nullableNum })),
+      notComparable: z.array(z.object({ vendorId: str, reason: str })),
+    }),
+    incidence: z.object({
+      policy: str,
+      rows: z.array(z.object({ vendorId: str, vendorName: str, incidencePct: num, denominator: int })),
+      notComparable: z.array(z.object({ vendorId: str, reason: str })),
+    }),
+    loi: z.object({ rows: z.array(z.object({ vendorId: str, medianLoiMinutes: num })), note: str }),
+    cpi: z.object({ groups: z.array(z.object({ currency: str, cpiBasis: nullableStr, vendors: z.array(z.object({ vendorId: str, cpi: num })) })), note: str }),
+  }),
+  findings: z.array(findingSchema),
+  notes: z.array(str),
+});
+
+export const portfolioVendorsSchema = z.object({
+  scope: z.literal("PORTFOLIO"),
+  referenceTime: str,
+  analyticsVersion: str,
+  vendors: z.array(z.object({
+    vendorId: str,
+    vendorName: str,
+    projectCount: int,
+    reportingProjectCount: int,
+    totals: z.object({ validCompletes: nullableInt, validCompletesProjects: int, pooledRejectionRatePct: nullableNum, pooledGrossCompletes: int, note: str }),
+    projects: z.array(z.object({
+      projectId: str, projectName: str, fieldworkStage: stageSchema.nullable(), market: nullableStr, latestObservedAt: nullableStr, grossCompletes: nullableInt,
+      rejectedCompletes: nullableInt, validCompletes: nullableInt, rejectionRatePct: nullableNum, rejectionGraded: z.boolean().nullable(), allocatedCompletes: nullableInt,
+      allocationFilledPct: nullableNum, cpi: nullableNum, currency: nullableStr, cpiBasis: nullableStr, capacity: capacitySchema,
+    })),
+  })),
+  notes: z.array(str),
+});
+
+export const qualityIntelligenceSchema = z.object({
+  context: analyticsContextSchema,
+  definitions: z.record(str, str),
+  position: z.object({
+    asOf: nullableStr, snapshotId: nullableStr, grossCompletes: nullableInt, confirmedRejections: nullableInt, pendingReview: nullableInt,
+    netValidCompletes: nullableInt, rejectionRatePct: nullableNum, rejectionGraded: z.boolean().nullable(), minGrossCompletes: int,
+    thresholds: z.object({ watchRatePct: num, atRiskRatePct: num }), targetSample: int, outstandingSample: nullableInt, replacementRequirement: nullableInt,
+    outstandingNotYetDelivered: nullableInt, netValidIfAllPendingRejected: nullableInt,
+  }),
+  series: z.array(z.object({ snapshotId: str, snapshotAt: str, grossCompletes: int, rejectedCompletes: int, netValidCompletes: nullableInt, rejectionRatePct: nullableNum, pendingReviewCompletes: nullableInt })),
+  intervals: z.array(z.object({ fromSnapshotId: str, toSnapshotId: str, fromAt: str, toAt: str, hours: num, grossAdded: nullableInt, rejectionsConfirmed: nullableInt, netChange: nullableInt, netValidFell: bool })),
+  intervalNote: str,
+  reopenedQuotaRequirements: z.array(z.object({
+    groupId: str, groupName: str, cellId: str, label: str, enforcement: str, target: int, validCompletes: nullableInt, remainingSample: nullableInt,
+    falls: z.array(z.object({ fromAt: str, toAt: str, fall: int })), totalFall: int, stillBelowPeakBy: int,
+  })),
+  vendors: z.object({
+    coverage: z.object({ allocated: int, reportingRejections: int }),
+    rows: z.array(z.object({
+      vendorId: str, vendorName: str, observedAt: nullableStr, grossCompletes: nullableInt, rejectedCompletes: nullableInt, pendingReviewCompletes: nullableInt,
+      rejectionRatePct: nullableNum, graded: z.boolean().nullable(),
+    })),
+    note: str,
+  }),
+  findings: z.array(findingSchema),
+  notes: z.array(str),
+});
+
+export const deliveryForecastSchema = z.object({
+  context: analyticsContextSchema,
+  state: z.enum(["BASELINE", "NO_HISTORY", "INSUFFICIENT_HISTORY", "STALE_DATA", "SOFT_LAUNCH", "COMPLETED", "DEADLINE_PASSED", "TARGET_MET"]),
+  observed: z.object({ asOf: nullableStr, snapshotId: nullableStr, targetSample: int, netValidCompletes: nullableInt, remainingSample: nullableInt, completionPct: nullableNum }),
+  time: z.object({ deadlineAt: str, remainingHours: num, remainingDays: num, deadlinePassed: bool, clientDeliveryAt: nullableStr, clientDeliveryRemainingDays: nullableNum, basis: str }),
+  pace: z.object({
+    unit: str, requiredPerDay: nullableNum, observedPerDay: nullableNum, observedNetChange: nullableInt, windowHours: nullableNum, fromSnapshotId: nullableStr,
+    toSnapshotId: nullableStr, basis: str, scope: str, lookbackHours: num, excludedPreFullLaunchSnapshots: int, negative: bool,
+  }),
+  baseline: z.object({
+    kind: str,
+    illustrative: bool,
+    reason: str.optional(),
+    rawProjectedNetAtDeadline: int.optional(),
+    targetCappedAttainment: int.optional(),
+    projectedShortfall: int.optional(),
+    projectedExcess: int.optional(),
+    projectedCompletionPct: nullableNum.optional(),
+    boundedAtZero: bool.optional(),
+    netChangeOverRemainingTime: nullableInt.optional(),
+  }),
+  timeToTarget: z.object({ daysNeededAtObservedPace: nullableNum, illustrativeTargetReachedAt: nullableStr, beforeDeadline: z.boolean().nullable(), note: str }),
+  quota: z.object({
+    hardQuotaFeasibility: z.enum(["NO_HARD_QUOTAS", "SOME_PROJECTED_SHORT", "NOT_ESTABLISHED", "ALL_PROJECTED_MET"]),
+    hardCellsProjectedShort: z.array(outstandingRequirementSchema),
+    hardCellsNotProjected: z.array(outstandingRequirementSchema),
+    jointFeasibility: jointFeasibilitySchema,
+    deliveryStatus: str,
+    note: str,
+  }),
+  evidence: z.object({ level: z.enum(["SUFFICIENT", "LIMITED", "INSUFFICIENT"]), reasons: z.array(str), snapshotsInScope: int, snapshotsInWindow: int, intervalHours: z.array(num), freshness: str, note: str }),
+  assumptions: z.array(str),
+  explanation: z.array(str),
+  deliveryOutlook: z.object({
+    status: z.enum(["ON_TRACK", "AGGREGATE_SHORT", "AGGREGATE_ON_TRACK_HARD_QUOTA_SHORT", "AGGREGATE_ON_TRACK_HARD_QUOTA_NOT_ESTABLISHED", "NOT_PROJECTED", "CLOSED", "CLOSED_HARD_QUOTA_UNMET"]),
+    aggregate: z.enum(["ON_TRACK", "SHORT", "NOT_PROJECTED", "CLOSED"]),
+    hardQuota: str,
+    mandatoryQuotaRisk: bool,
+    criticalHardCells: z.array(z.object({ cellId: str, label: str, groupName: str, status: str, projectedShortfall: nullableInt, remainingSample: nullableInt })),
+    message: str,
+  }),
+  risk: z.object({ level: riskLevelSchema, label: str, reasons: z.array(riskReasonSchema) }),
+});
+
+export const outcomeStatusSchema = z.enum(["FEASIBLE", "FEASIBLE_PENDING_BUDGET", "FEASIBLE_IF_APPROVED", "CONDITIONAL", "INFEASIBLE", "INDETERMINATE", "CONSTRAINT_VIOLATION", "NOT_APPLICABLE"]);
+
+const simulationCostSchema = z.object({
+  status: z.enum(["NONE", "KNOWN", "PARTIAL", "UNKNOWN", "MIXED_CURRENCY"]),
+  currency: nullableStr,
+  totalCost: nullableNum,
+  knownSubtotal: nullableNum,
+  confirmedTierCost: nullableNum,
+  byCurrency: z.array(z.object({ currency: str, knownCost: num })),
+  unknownItems: int,
+  note: nullableStr,
+});
+
+const simulationSummaryShape = {
+  outcome: z.object({ status: outcomeStatusSchema, delivery: str, reasons: z.array(str), constraintsSatisfied: bool, hypothetical: bool }),
+  aggregate: z.object({
+    status: str, targetSample: int, netValidCompletes: nullableInt, baselineProjectedNet: nullableInt, baselineShortfall: nullableInt,
+    confirmedAdditional: int, conditionalAdditional: int, scenarioProjectedNetConfirmed: nullableInt, scenarioProjectedNetConditional: nullableInt,
+    remainingShortfallConfirmed: nullableInt, remainingShortfallConditional: nullableInt, projectTargetUnchanged: bool, note: str,
+  }),
+  quota: z.object({
+    status: str,
+    cells: z.array(z.object({
+      groupId: str, groupName: str, cellId: str, label: str, target: int, effectiveTarget: int, relaxed: bool, validCompletes: nullableInt,
+      observedAt: nullableStr, observationId: nullableStr, observedPerDay: nullableNum, baselineProjected: nullableInt, baselineShortfall: nullableInt,
+      confirmedAdditional: int, conditionalAdditional: int, remainingShortfallConfirmed: nullableInt, remainingShortfallConditional: nullableInt,
+      status: str, projectLevelCapacityApplied: bool,
+    })),
+    currentSpecification: z.object({ met: bool, message: str }).nullable(),
+    note: str,
+  }),
+  cost: simulationCostSchema,
+  budget: z.object({ status: z.enum(["NOT_PROVIDED", "WITHIN_BUDGET", "OVER_BUDGET", "NOT_ASSESSABLE"]), available: nullableNum, currency: nullableStr, remaining: nullableNum, overBy: nullableNum, note: nullableStr }),
+  deadline: z.object({
+    originalDeadlineAt: str, scenarioDeadlineAt: str, extensionHours: int, hypotheticalExtension: bool, remainingHours: num, remainingDays: num,
+    deadlinePassed: bool, clientDeliveryAt: nullableStr, extensionBeyondClientDelivery: z.boolean().nullable(),
+  }),
+  issues: z.array(z.object({ code: str, severity: str, blocking: bool, message: str, details: z.unknown().nullable() })),
+  approvals: z.array(z.object({ kind: z.enum(["CLIENT", "COMMERCIAL", "VENDOR"]), code: str, message: str })),
+  uncertainties: z.array(z.object({ code: str, message: str })),
+};
+
+export const simulationSchema = z.object({
+  simulationOnly: z.literal(true),
+  notice: str,
+  appliedChanges: z.array(z.never()),
+  context: z.object({ projectId: str, projectName: str, fieldworkStage: stageSchema, referenceTime: str, rulesVersion: str, analyticsVersion: str, revision: int, synthetic: bool }),
+  scenario: z.object({ label: nullableStr, actions: z.array(z.record(str, z.unknown())), availableBudget: nullableNum, budgetCurrency: nullableStr }),
+  ...simulationSummaryShape,
+  contributions: z.array(z.object({
+    actionIndex: int, type: str, source: str, commitmentId: nullableStr, commitmentStatus: nullableStr, vendorId: str, vendorName: str, vendorRelation: str,
+    scope: z.enum(["PROJECT", "QUOTA_CELL"]), quotaCellId: nullableStr, requested: nullableInt, recordedCapacity: nullableInt, counted: int,
+    tier: z.enum(["CONFIRMED", "CONDITIONAL", "NOT_COUNTED"]), requiresExtension: bool, deliverBy: nullableStr, incrementality: str, capacityBasisDeclared: bool,
+    cost: z.object({ status: str, cost: nullableNum, currency: nullableStr, grossCompletesNeeded: nullableInt, reason: nullableStr }),
+    notes: z.array(str),
+  })),
+  assumptions: z.array(str),
+  evidence: z.object({
+    latestSnapshotId: nullableStr, latestSnapshotAt: nullableStr, paceFromSnapshotId: nullableStr, paceToSnapshotId: nullableStr, observedPerDay: nullableNum,
+    requiredPerDay: nullableNum, freshness: str, commitmentIds: z.array(str), quotaObservationIds: z.array(str),
+  }),
+});
+
+const optionsContextSchema = z.object({ projectId: str, projectName: str, fieldworkStage: stageSchema, referenceTime: str, rulesVersion: str, analyticsVersion: str, revision: int, synthetic: bool });
+
+export const recoveryOptionsSchema = z.object({
+  context: optionsContextSchema,
+  notice: str,
+  applicable: bool,
+  notApplicableReason: nullableStr,
+  baseline: z.object({
+    state: str,
+    observed: deliveryForecastSchema.shape.observed,
+    pace: deliveryForecastSchema.shape.pace,
+    baseline: deliveryForecastSchema.shape.baseline,
+    time: deliveryForecastSchema.shape.time,
+    evidence: deliveryForecastSchema.shape.evidence,
+  }),
+  quota: z.object({ deliveryStatus: str, outstandingHardRequirements: z.array(outstandingRequirementSchema), jointFeasibility: jointFeasibilitySchema }),
+  commitments: z.array(z.object({
+    commitmentId: str, vendorId: str, vendorName: str, scope: z.enum(["PROJECT", "QUOTA_CELL"]), quotaCellId: nullableStr, cellLabel: nullableStr,
+    status: z.enum(["CONFIRMED", "UNCONFIRMED", "UNKNOWN", "DECLINED"]), capacityBasis: nullableStr, additionalValidCompletes: nullableInt, deliverBy: nullableStr, cpi: nullableNum,
+    currency: nullableStr, cpiBasis: nullableStr, unitCostPerValidComplete: nullableNum, updatedAt: str, ageHours: num, sourceNote: nullableStr,
+    eligibility: z.enum(["CONFIRMED_ELIGIBLE", "CONDITIONAL", "NOT_COUNTABLE"]), reasons: z.array(str),
+  })),
+  vendors: z.array(z.object({
+    vendorId: str, vendorName: str, relation: z.enum(["ALLOCATED", "NOT_ALLOCATED"]),
+    allocation: z.object({ allocatedCompletes: nullableInt, cpi: nullableNum, currency: nullableStr, cpiBasis: nullableStr, status: str }).nullable(),
+    latestValidCompletes: nullableInt, latestRejectionRatePct: nullableNum, otherProjects: z.array(str), note: nullableStr,
+  })),
+  quotaCells: z.array(z.object({ cellId: str, label: str, groupName: str, enforcement: z.enum(["HARD", "SOFT"]), target: int })),
+  limits: z.object({ maxExtensionHours: int, maxScenarioActions: int }),
+  candidates: z.array(z.object({
+    candidateId: str,
+    title: str,
+    strategy: str,
+    description: str,
+    heuristic: str.optional(),
+    scenario: z.object({ projectId: str, actions: z.array(z.record(str, z.unknown())) }).nullable(),
+    result: z.object(simulationSummaryShape),
+    gap: z.object({ aggregateShortfall: nullableInt, hardCellsShort: z.array(z.object({ cellId: str, label: str, shortfall: int })) }).nullable().optional(),
+  })),
+  candidateOrdering: str,
+});
+
+export type PortfolioIntelligence = z.infer<typeof portfolioIntelligenceSchema>;
+export type PortfolioRow = z.infer<typeof portfolioRowSchema>;
+export type AttentionItem = z.infer<typeof attentionItemSchema>;
+export type Finding = z.infer<typeof findingSchema>;
+export type Severity = z.infer<typeof severitySchema>;
+export type SurveyPerformance = z.infer<typeof surveyPerformanceSchema>;
+export type QuotaIntelligence = z.infer<typeof quotaIntelligenceSchema>;
+export type QuotaCellIntel = z.infer<typeof quotaCellIntelSchema>;
+export type CellStatus = z.infer<typeof cellStatusSchema>;
+export type VendorIntelligence = z.infer<typeof vendorIntelligenceSchema>;
+export type PortfolioVendors = z.infer<typeof portfolioVendorsSchema>;
+export type QualityIntelligence = z.infer<typeof qualityIntelligenceSchema>;
+export type DeliveryForecast = z.infer<typeof deliveryForecastSchema>;
+export type RecoveryOptions = z.infer<typeof recoveryOptionsSchema>;
+export type Simulation = z.infer<typeof simulationSchema>;
+export type OutcomeStatus = z.infer<typeof outcomeStatusSchema>;

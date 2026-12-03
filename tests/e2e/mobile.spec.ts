@@ -80,4 +80,21 @@ test.describe("Mobile layout", () => {
     await expect(page.getByTestId("import-text")).toBeVisible();
     await expectNoHorizontalOverflow(page);
   });
+
+  test("Phase 2: monitoring cards, analytical views and the recovery simulator fit a phone", async ({ page }) => {
+    await page.goto("/projects?market=United%20States");
+    await expect(page.getByTestId("project-cards").locator("> li")).toHaveCount(2);
+    await expect(page.getByTestId("scope-net")).toHaveText("632");
+    await expectNoHorizontalOverflow(page);
+    for (const path of ["/projects/QP-2605/performance", "/projects/QP-2605/quotas", "/projects/QP-2605/vendors", "/projects/QP-2605/quality", "/vendors"]) {
+      await page.goto(path);
+      await expect(page.getByTestId("project-tabs").or(page.getByRole("heading", { level: 1, name: "Vendor Intelligence" }))).toBeVisible();
+      await expectNoHorizontalOverflow(page);
+    }
+    await page.goto("/projects/QP-2602/recovery?run=1&rev=0&use=CM-2602-01&ext=72");
+    await expect(page.getByTestId("recovery-notice")).toBeVisible();
+    await expect(page.getByTestId("simulation-result")).toHaveAttribute("data-outcome", "FEASIBLE_IF_APPROVED");
+    await expectNoHorizontalOverflow(page);
+    await page.screenshot({ path: screenshotPath("mobile-recovery-simulator"), fullPage: true });
+  });
 });

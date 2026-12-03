@@ -29,6 +29,16 @@ const ENFORCEMENTS = Object.freeze(['HARD', 'SOFT']);
 const COMMITMENT_STATUSES = Object.freeze(['CONFIRMED', 'UNCONFIRMED', 'UNKNOWN', 'DECLINED']);
 const REVIEW_DECISIONS = Object.freeze(['GO', 'HOLD', 'REVIEW_REQUIRED']);
 const ALLOCATION_STATUSES = Object.freeze(['ACTIVE', 'PAUSED', 'CLOSED']);
+/** What one unit of a CPI pays for. Without a declared basis a cost is not calculated (see src/recovery.js). */
+const CPI_BASES = Object.freeze(['VALID_COMPLETE', 'GROSS_COMPLETE']);
+/**
+ * How a commitment's capacity relates to the baseline (normal fieldwork) delivery. Confirmation
+ * status is a separate fact: a confirmed commitment is not necessarily incremental.
+ *   INCREMENTAL           explicitly additional to normal delivery: may be added to the projection
+ *   INCLUDED_IN_BASELINE  already part of normal delivery, which the baseline pace projects: never added
+ *   UNKNOWN               the relationship is not known (also the reading of a record without the field)
+ */
+const CAPACITY_BASES = Object.freeze(['INCREMENTAL', 'INCLUDED_IN_BASELINE', 'UNKNOWN']);
 const SOURCE_KINDS = Object.freeze(['SEED', 'MANUAL', 'CSV']);
 
 /** Cumulative count fields of a project snapshot. grossCompletes and rejectedCompletes are required; the rest may be unknown. */
@@ -478,11 +488,13 @@ function normaliseAllocationInput(input) {
     allocatedCompletes: r.count('allocatedCompletes'),
     cpi: r.number('cpi', { min: 0, max: 100000 }),
     currency: r.text('currency', { upper: true, pattern: CURRENCY_PATTERN, patternHint: 'must be a three-letter currency code' }),
+    cpiBasis: r.oneOf('cpiBasis', CPI_BASES),
     status: r.oneOf('status', ALLOCATION_STATUSES, { fallback: 'ACTIVE' }),
   };
   r.rejectUnknown('a vendor allocation');
   const errors = r.errors;
   if (allocation.cpi !== null && allocation.currency === null) errors.push({ field: 'currency', code: 'REQUIRED', message: 'currency is required when cpi is given.' });
+  if (allocation.cpiBasis !== null && allocation.cpi === null) errors.push({ field: 'cpiBasis', code: 'REQUIRES_CPI', message: 'cpiBasis describes a CPI: give cpi as well, or leave cpiBasis empty.' });
   return { allocation, errors };
 }
 
@@ -498,6 +510,8 @@ function normaliseCommitmentInput(input) {
     deliverBy: r.timestamp('deliverBy'),
     cpi: r.number('cpi', { min: 0, max: 100000 }),
     currency: r.text('currency', { upper: true, pattern: CURRENCY_PATTERN, patternHint: 'must be a three-letter currency code' }),
+    cpiBasis: r.oneOf('cpiBasis', CPI_BASES),
+    capacityBasis: r.oneOf('capacityBasis', CAPACITY_BASES),
     status: r.oneOf('status', COMMITMENT_STATUSES, { required: true }),
     sourceNote: r.text('sourceNote', { max: LIMITS.longText }),
     updatedAt: r.timestamp('updatedAt', { required: true }),
@@ -505,6 +519,7 @@ function normaliseCommitmentInput(input) {
   r.rejectUnknown('a vendor commitment');
   const errors = r.errors;
   if (commitment.cpi !== null && commitment.currency === null) errors.push({ field: 'currency', code: 'REQUIRED', message: 'currency is required when cpi is given.' });
+  if (commitment.cpiBasis !== null && commitment.cpi === null) errors.push({ field: 'cpiBasis', code: 'REQUIRES_CPI', message: 'cpiBasis describes a CPI: give cpi as well, or leave cpiBasis empty.' });
   if (commitment.status === 'CONFIRMED' && commitment.additionalValidCompletes === null) {
     errors.push({ field: 'additionalValidCompletes', code: 'REQUIRED', message: 'A confirmed commitment must state the additional valid completes.' });
   }
@@ -697,6 +712,7 @@ function validateDataset(dataset) {
     allocationKeys.add(key);
     if (a.allocatedCompletes !== null && !isCount(a.allocatedCompletes)) fail(`allocation ${key}: allocatedCompletes must be a non-negative integer or null`);
     if (!ALLOCATION_STATUSES.includes(a.status)) fail(`allocation ${key}: unknown status`);
+    if (a.cpiBasis !== undefined && a.cpiBasis !== null && !CPI_BASES.includes(a.cpiBasis)) fail(`allocation ${key}: unknown cpiBasis`);
   }
 
   // ---- vendor observations (VENDOR and VENDOR_QUOTA grains, validated as separate series)
@@ -744,6 +760,8 @@ function validateDataset(dataset) {
     if (!vendorsById.has(c.vendorId)) fail(`${label}: unknown vendorId`);
     if (c.quotaCellId !== null && !cellsOf(project).has(c.quotaCellId)) fail(`${label}: unknown quota cell ${c.quotaCellId}`);
     if (!COMMITMENT_STATUSES.includes(c.status)) fail(`${label}: unknown status`);
+    if (c.cpiBasis !== undefined && c.cpiBasis !== null && !CPI_BASES.includes(c.cpiBasis)) fail(`${label}: unknown cpiBasis`);
+    if (c.capacityBasis !== undefined && c.capacityBasis !== null && !CAPACITY_BASES.includes(c.capacityBasis)) fail(`${label}: unknown capacityBasis`);
     if (c.additionalValidCompletes !== null && !isCount(c.additionalValidCompletes)) fail(`${label}: additionalValidCompletes must be a non-negative integer or null`);
     if (c.deliverBy !== null) tryTime(c.deliverBy, `${label}.deliverBy`);
     tryTime(c.updatedAt, `${label}.updatedAt`);
@@ -769,7 +787,7 @@ function validateDataset(dataset) {
 
 module.exports = {
   SCHEMA_VERSION, PROJECT_ID_PATTERN, VENDOR_ID_PATTERN, CELL_ID_PATTERN,
-  QUOTA_KINDS, ENFORCEMENTS, COMMITMENT_STATUSES, REVIEW_DECISIONS, ALLOCATION_STATUSES, SOURCE_KINDS,
+  QUOTA_KINDS, ENFORCEMENTS, COMMITMENT_STATUSES, REVIEW_DECISIONS, ALLOCATION_STATUSES, SOURCE_KINDS, CPI_BASES, CAPACITY_BASES,
   SNAPSHOT_COUNT_FIELDS, MONOTONIC_FIELDS, VENDOR_COUNT_FIELDS, VENDOR_MONOTONIC_FIELDS, LIMITS,
   FieldReader, looksLikeFormula, isBlank, isValidTimezone,
   normaliseProjectInput, normaliseQuotaGroups, normaliseSnapshotInput, normaliseVendorObservationInput,

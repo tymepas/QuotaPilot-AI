@@ -8,10 +8,13 @@ A fieldwork operations copilot for market research. It monitors surveys that are
 fieldwork**. It never scripts, hosts, creates or launches a survey; "registering a project" only means
 "start monitoring". Do not write UI text or code that suggests otherwise.
 
-Current state: **Phase 0 complete on `main`. Phase 1 accepted, committed and pushed on
-`feature/phase-1-fieldwork-intelligence` (not merged)**, with the write path gated behind verified
-network isolation and operator access (see "Security rules"). Phases 2 to 4 are planned and not
-started: do not begin one unless the product owner asks. Check `docs/DEVELOPMENT_PROGRESS.md` before
+Current state: **Phases 0 and 1 complete and merged into `main`** (pull request 1, merge commit
+`07f1fcd`), with the write path gated behind verified network isolation and operator access (see
+"Security rules"). **Phase 2 (analytics and read-only recovery simulation) is implemented on
+`feature/phase-2-analytics-recovery`, provisionally accepted, committed and pushed to that branch (not
+merged)**; see
+`docs/PHASE2_ANALYTICS.md`. Phases 3 and 4 are planned and not started: do not begin one unless the
+product owner asks. Check `docs/DEVELOPMENT_PROGRESS.md` before
 starting work, and update it when you finish.
 
 ## Architecture rules (do not break these)

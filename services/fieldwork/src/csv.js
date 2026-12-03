@@ -74,11 +74,12 @@ const TEMPLATES = Object.freeze({
       { name: 'allocated_completes', field: 'allocatedCompletes', required: false, type: COUNT, description: 'Valid completes allocated to the vendor.' },
       { name: 'cpi', field: 'cpi', required: false, type: 'number, 0 or more; empty = not known', description: 'Agreed cost per interview.' },
       { name: 'currency', field: 'currency', required: false, type: 'three-letter code, e.g. GBP', description: 'Required when cpi is given.' },
+      { name: 'cpi_basis', field: 'cpiBasis', required: false, type: 'VALID_COMPLETE or GROSS_COMPLETE; empty = not declared', description: 'What one CPI unit pays for. Without it no cost is calculated from this CPI.' },
       { name: 'status', field: 'status', required: false, type: 'ACTIVE, PAUSED or CLOSED', description: 'Defaults to ACTIVE.' },
     ],
     examples: [
-      ['VN-901', 'Example Panel One', 'QP-9001', '600', '2.4', 'GBP', 'ACTIVE'],
-      ['VN-902', 'Example Panel Two', 'QP-9001', '400', '', '', 'ACTIVE'],
+      ['VN-901', 'Example Panel One', 'QP-9001', '600', '2.4', 'GBP', 'VALID_COMPLETE', 'ACTIVE'],
+      ['VN-902', 'Example Panel Two', 'QP-9001', '400', '', '', '', 'ACTIVE'],
     ],
   },
   'vendor-observations': {
@@ -125,13 +126,15 @@ const TEMPLATES = Object.freeze({
       { name: 'deliver_by', field: 'deliverBy', required: false, type: `${TIMESTAMP}; empty = not stated`, description: 'When the vendor expects to deliver them.' },
       { name: 'cpi', field: 'cpi', required: false, type: 'number, 0 or more; empty = not known', description: 'Cost per interview for the additional completes.' },
       { name: 'currency', field: 'currency', required: false, type: 'three-letter code', description: 'Required when cpi is given.' },
+      { name: 'cpi_basis', field: 'cpiBasis', required: false, type: 'VALID_COMPLETE or GROSS_COMPLETE; empty = not declared', description: 'What one CPI unit pays for. Without it no cost is calculated from this CPI.' },
+      { name: 'capacity_basis', field: 'capacityBasis', required: false, type: 'INCREMENTAL, INCLUDED_IN_BASELINE or UNKNOWN; empty = unknown', description: 'Whether this capacity is additional to normal fieldwork delivery. Only INCREMENTAL capacity is ever added to a projection.' },
       { name: 'status', field: 'status', required: true, type: 'CONFIRMED, UNCONFIRMED, UNKNOWN or DECLINED', description: 'How firm the indication is.' },
       { name: 'source_note', field: 'sourceNote', required: false, type: 'text', description: 'Where the information came from, e.g. "vendor email".' },
       { name: 'updated_at', field: 'updatedAt', required: true, type: TIMESTAMP, description: 'When the vendor last gave this information.' },
     ],
     examples: [
-      ['CM-9002-01', 'VN-901', 'QP-9002', '', '120', '2026-12-05T12:00:00Z', '4.1', 'EUR', 'CONFIRMED', 'vendor email', '2026-12-03T07:00:00Z'],
-      ['CM-9002-02', 'VN-903', 'QP-9002', '', '', '', '', '', 'UNKNOWN', 'awaiting reply', '2026-12-03T07:00:00Z'],
+      ['CM-9002-01', 'VN-901', 'QP-9002', '', '120', '2026-12-05T12:00:00Z', '4.1', 'EUR', 'VALID_COMPLETE', 'INCREMENTAL', 'CONFIRMED', 'vendor email', '2026-12-03T07:00:00Z'],
+      ['CM-9002-02', 'VN-903', 'QP-9002', '', '', '', '', '', '', '', 'UNKNOWN', 'awaiting reply', '2026-12-03T07:00:00Z'],
     ],
   },
 });
