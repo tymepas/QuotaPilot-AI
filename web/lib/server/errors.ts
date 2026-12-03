@@ -31,7 +31,9 @@ export class ContractError extends Error {
 export type AccessCode =
   | "SIGN_IN_REQUIRED" | "REQUEST_REJECTED" | "NOT_CONFIGURED"
   // A confirmation that is not bound to a preview this server issued (see ./previews.ts).
-  | "PREVIEW_REQUIRED" | "PREVIEW_INVALID" | "PREVIEW_EXPIRED" | "PREVIEW_OTHER_SESSION" | "PREVIEW_MISMATCH" | "PREVIEW_STALE" | "PREVIEW_USED";
+  | "PREVIEW_REQUIRED" | "PREVIEW_INVALID" | "PREVIEW_EXPIRED" | "PREVIEW_OTHER_SESSION" | "PREVIEW_MISMATCH" | "PREVIEW_STALE" | "PREVIEW_USED"
+  // A recovery action confirmation that is not bound to a review this server issued (see ./approvals.ts).
+  | "APPROVAL_REQUIRED" | "APPROVAL_INVALID" | "APPROVAL_EXPIRED" | "APPROVAL_OTHER_SESSION" | "APPROVAL_MISMATCH" | "APPROVAL_USED";
 
 const ACCESS_TITLES: Record<AccessCode, string> = {
   SIGN_IN_REQUIRED: "Sign in to continue",
@@ -44,6 +46,12 @@ const ACCESS_TITLES: Record<AccessCode, string> = {
   PREVIEW_MISMATCH: "Nothing was saved: this is not what was previewed",
   PREVIEW_STALE: "The data changed: preview again",
   PREVIEW_USED: "This preview was already confirmed",
+  APPROVAL_REQUIRED: "Review the proposal before recording it",
+  APPROVAL_INVALID: "Nothing was recorded: review again",
+  APPROVAL_EXPIRED: "The review expired: review again",
+  APPROVAL_OTHER_SESSION: "Nothing was recorded: review again",
+  APPROVAL_MISMATCH: "Nothing was recorded: this is not what was reviewed",
+  APPROVAL_USED: "This review was already confirmed",
 };
 
 /**
@@ -76,6 +84,13 @@ const BACKEND_TITLES: Record<string, string> = {
   DATA_SCHEMA_UNSUPPORTED: "The data store has an unsupported format",
   DATA_CORRUPT: "The data store could not be read",
   STORE_BUSY: "Another change is being saved",
+  // Recovery action approvals, decided by the backend under its writer lock.
+  STALE_APPROVAL: "The data changed: nothing was recorded",
+  APPROVAL_EXPIRED: "The approval expired: nothing was recorded",
+  APPROVAL_REPLAYED: "This approval was already used",
+  STORE_GENERATION_MISMATCH: "The workspace was reset or restored: nothing was recorded",
+  APPROVAL_MISMATCH: "Nothing was recorded: this is not what was approved",
+  APPROVAL_INVALID: "The approval was not accepted",
 };
 
 /** Maps any thrown value to what the UI is allowed to show. Raw transport errors are not shown. */

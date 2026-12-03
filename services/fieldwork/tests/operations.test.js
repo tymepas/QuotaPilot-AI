@@ -16,7 +16,7 @@ import storeModule from '../src/store.js';
 import authModule from '../src/auth.js';
 import seedModule from '../tools/build-seed.js';
 import rulesModule from '../src/rules.js';
-import { REFERENCE_TIME, WRITE_METHODS, createHarness, freshSeed, registration } from './helpers/harness.js';
+import { ALL_WRITE_METHODS, REFERENCE_TIME, WRITE_METHODS, createHarness, freshSeed, registration } from './helpers/harness.js';
 
 const { FieldworkService, FieldworkOperations } = serviceModule;
 const { RULES } = rulesModule;
@@ -89,12 +89,16 @@ function expectUntouched(before, files = SEEDED_FILES) {
 
 describe('the public surface', () => {
   it('keeps every mutation on FieldworkOperations and none on FieldworkService', () => {
-    expect(staticMethods(FieldworkOperations)).toEqual([...WRITE_METHODS].sort());
-    for (const method of WRITE_METHODS) expect(FieldworkService).not.toHaveProperty(method);
-    expect(staticMethods(FieldworkService)).toHaveLength(22);
+    expect(staticMethods(FieldworkOperations)).toEqual([...ALL_WRITE_METHODS].sort());
+    for (const method of ALL_WRITE_METHODS) expect(FieldworkService).not.toHaveProperty(method);
+    // Phase 3 added one preview and two reads of internal recovery actions: 22 became 25.
+    expect(staticMethods(FieldworkService)).toHaveLength(25);
   });
   it('takes the grant as the last, required argument of every mutation', () => {
     for (const method of WRITE_METHODS) expect(FieldworkOperations[method]).toHaveLength(VALID_ARGS[method].length + 1);
+    // Proposal, approval, grant; and payload, grant.
+    expect(FieldworkOperations.recordRecoveryAction).toHaveLength(3);
+    expect(FieldworkOperations.updateRecoveryActionStatus).toHaveLength(2);
   });
 });
 
@@ -1246,22 +1250,26 @@ describe('service health', () => {
   it('lists exactly the methods the two classes expose', () => {
     start();
     const { methods } = h.read('getServiceHealth').data;
-    expect(methods.read).toHaveLength(11);
-    expect(methods.preview).toEqual(['previewProjectRegistration', 'previewSnapshot', 'previewCsvImport']);
+    expect(methods.read).toHaveLength(13);
+    expect(methods.read.slice(11)).toEqual(['listRecoveryActions', 'getRecoveryAction']);
+    expect(methods.preview).toEqual(['previewProjectRegistration', 'previewSnapshot', 'previewCsvImport', 'previewRecoveryAction']);
     expect(methods.analysis).toEqual([
       'getPortfolioIntelligence', 'getSurveyPerformance', 'getQuotaIntelligence', 'getVendorIntelligence', 'getQualityIntelligence',
       'getDeliveryForecast', 'getRecoveryOptions', 'simulateRecoveryScenario',
     ]);
     expect([...methods.read, ...methods.preview, ...methods.analysis].sort()).toEqual(staticMethods(FieldworkService));
     expect([...methods.write].sort()).toEqual(staticMethods(FieldworkOperations));
-    expect(methods.write).toEqual(WRITE_METHODS);
+    expect(methods.write).toEqual(ALL_WRITE_METHODS);
   });
 
   it('identifies the dataset by name, kind and counts, and follows every saved change', () => {
     start();
     expect(h.read('getServiceHealth').data.dataset).toEqual({
       datasetId: 'quotapilot-synthetic-phase1', schemaVersion: 2, synthetic: true, seed: 20261205, source: 'RUNTIME_STORE', storeKind: 'TEST_STORE', revision: 0,
+      // A store that was never written has no persisted generation: it is identified by a derived one.
+      storeGeneration: expect.stringMatching(/^legacy_[a-f0-9]{32}$/),
       projectCount: 8, snapshotCount: 52, quotaObservationCount: 112, vendorCount: 4, vendorObservationCount: 26, importCount: 0, auditEventCount: 0,
+      recoveryActionCount: 0,
     });
     for (const method of WRITE_METHODS) h.write(method, ...VALID_ARGS[method]);
     const health = h.read('getServiceHealth');
@@ -1325,7 +1333,13 @@ describe('reads and previews', () => {
     ['getPortfolioIntelligence', '{"risk":"CRITICAL","sort":"deadlineAt"}'], ['getSurveyPerformance', 'QP-2603'], ['getQuotaIntelligence', 'QP-2604'],
     ['getVendorIntelligence', 'QP-2605'], ['getQualityIntelligence', 'QP-2605'], ['getDeliveryForecast', 'QP-2602'], ['getRecoveryOptions', 'QP-2602'],
     ['simulateRecoveryScenario', JSON.stringify({ projectId: 'QP-2602', availableBudget: 400, budgetCurrency: 'EUR', actions: [{ type: 'USE_COMMITMENT', commitmentId: 'CM-2602-01', completes: 150 }, { type: 'EXTEND_DEADLINE', hours: 72 }] })],
+    // Phase 3 internal recovery actions: a preview and two reads. The seed holds no recorded action, so the
+    // preview answers "not valid" and the single-action read answers NOT_FOUND; both must still change nothing.
+    // Their positive paths are covered in actions.test.js.
+    ['previewRecoveryAction', JSON.stringify({ projectId: 'QP-2602', actionType: 'ESCALATE_DELIVERY_RISK' })], ['listRecoveryActions', '{}'], ['getRecoveryAction', 'RA-0001'],
   ];
+  /** Calls whose declared answer on the seeded store is a backend error, with that error's code. */
+  const EXPECTED_ERRORS = { getRecoveryAction: 'NOT_FOUND' };
 
   it('cover every method of FieldworkService', () => {
     expect(CALLS.map(([method]) => method).sort()).toEqual(staticMethods(FieldworkService));
@@ -1337,7 +1351,8 @@ describe('reads and previews', () => {
       const before = h.fingerprint();
       for (const [method, ...args] of CALLS) {
         const response = h.read(method, ...args);
-        expect(response.ok, method).toBe(true);
+        if (EXPECTED_ERRORS[method]) expect(response.error?.code, method).toBe(EXPECTED_ERRORS[method]);
+        else expect(response.ok, method).toBe(true);
         expect(response.meta).toMatchObject({ service: 'quotapilot-fieldwork', synthetic: true, mode: 'test' });
       }
       // Invalid previews change nothing either.

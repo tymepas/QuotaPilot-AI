@@ -33,6 +33,7 @@ const ingest = require('./src/ingest');
 const performance = require('./src/performance');
 const analytics = require('./src/analytics');
 const recovery = require('./src/recovery');
+const actions = require('./src/actions');
 const pkg = require('./package.json');
 
 const { ServiceError } = store;
@@ -44,12 +45,13 @@ const READ_METHODS = [
   'getServiceHealth', 'getPortfolioOverview', 'listProjects', 'getProjectDetails', 'getProjectSnapshots', 'getProjectPerformance',
   'getProjectVendors', 'getAuditTrail', 'getRegistrationOptions', 'listImportTemplates', 'getImportTemplate',
 ];
-const PREVIEW_METHODS = ['previewProjectRegistration', 'previewSnapshot', 'previewCsvImport'];
+const PREVIEW_METHODS = ['previewProjectRegistration', 'previewSnapshot', 'previewCsvImport', 'previewRecoveryAction'];
+const ACTION_READ_METHODS = ['listRecoveryActions', 'getRecoveryAction'];
 const ANALYSIS_METHODS = [
   'getPortfolioIntelligence', 'getSurveyPerformance', 'getQuotaIntelligence', 'getVendorIntelligence', 'getQualityIntelligence',
   'getDeliveryForecast', 'getRecoveryOptions', 'simulateRecoveryScenario',
 ];
-const WRITE_METHODS = ['registerProject', 'recordSnapshot', 'importCsv', 'recordSoftLaunchReview', 'updateFieldworkStage'];
+const WRITE_METHODS = ['registerProject', 'recordSnapshot', 'importCsv', 'recordSoftLaunchReview', 'updateFieldworkStage', 'recordRecoveryAction', 'updateRecoveryActionStatus'];
 
 /**
  * The reference clock is decided by the runtime mode and is never guessed:
@@ -69,9 +71,9 @@ function resolveClock(dataset, mode) {
 
 /** Everything a call needs: the validated dataset, the store it came from and the clock. */
 function open() {
-  const { dataset, source, store: location } = store.loadDataset();
+  const { dataset, source, store: location, generation } = store.loadDataset();
   const clock = resolveClock(dataset, location.mode);
-  return { dataset, source, location, clock, nowMs: clock.nowMs };
+  return { dataset, source, location, generation, clock, nowMs: clock.nowMs };
 }
 
 function buildMeta(ctx) {
@@ -84,6 +86,8 @@ function buildMeta(ctx) {
     clockMode: ctx ? ctx.clock.mode : null,
     referenceTime: ctx ? toIso(ctx.clock.nowMs) : null,
     revision: ctx ? ctx.dataset.revision : null,
+    // Identity of this store instance. An approval is bound to it together with the revision.
+    storeGeneration: ctx ? ctx.generation : null,
   };
 }
 
@@ -217,12 +221,13 @@ function mutate(operation, args, grant, apply) {
     let before = null;
     let impact = [];
 
-    const committed = store.commit((working, { nowIso }) => {
+    const committed = store.commit((working, { nowIso, systemNowMs, generation }) => {
       // 2. Verify again under the writer lock, against the grants already used: replay protection.
       const verified = auth.verifyGrant({ grant, operation, args, usedGrants: working.usedGrants });
       before = JSON.parse(JSON.stringify(working));
       const clock = resolveClock(working, ctx.location.mode);
-      const result = apply(working, { referenceNowMs: clock.nowMs, clockMode: clock.mode }, { recordedAt: nowIso, actor: verified.actor, requestId });
+      // generation and systemNowMs belong to this locked save: a check made against them is atomic with it.
+      const result = apply(working, { referenceNowMs: clock.nowMs, clockMode: clock.mode, generation, systemNowMs }, { recordedAt: nowIso, actor: verified.actor, requestId });
       if (!result.ok) {
         // All or nothing: a batch with any error saves nothing and does not consume the grant.
         throw new ServiceError('VALIDATION_FAILED', `Nothing was saved: ${result.errors.length} problem${result.errors.length === 1 ? '' : 's'} found.`, { errors: result.errors.slice(0, MAX_LISTED_PROBLEMS), warnings: result.warnings.slice(0, MAX_LISTED_PROBLEMS), errorCount: result.errors.length });
@@ -257,7 +262,7 @@ class FieldworkService {
    * @returns {string} JSON text: { ok, data: { status, mode, writes, runtime, dataset, clock, rulesVersion, analyticsVersion, methods }, meta }.
    */
   static getServiceHealth() {
-    return respond(({ dataset, source, clock, location }) => ({
+    return respond(({ dataset, source, clock, location, generation }) => ({
       status: 'OK',
       service: pkg.name,
       serviceVersion: pkg.version,
@@ -281,6 +286,7 @@ class FieldworkService {
         source,
         storeKind: location.kind,
         revision: dataset.revision,
+        storeGeneration: generation,
         projectCount: dataset.projects.length,
         snapshotCount: dataset.snapshots.length,
         quotaObservationCount: dataset.quotaObservations.length,
@@ -288,11 +294,12 @@ class FieldworkService {
         vendorObservationCount: dataset.vendorObservations.length,
         importCount: dataset.imports.length,
         auditEventCount: dataset.auditEvents.length,
+        recoveryActionCount: (dataset.recoveryActions || []).length,
       },
       clock: { mode: clock.mode, referenceTime: toIso(clock.nowMs), fixed: clock.mode !== 'SYSTEM' },
       rulesVersion: RULES.version,
       analyticsVersion: ANALYTICS.version,
-      methods: { read: READ_METHODS, preview: PREVIEW_METHODS, analysis: ANALYSIS_METHODS, write: WRITE_METHODS },
+      methods: { read: [...READ_METHODS, ...ACTION_READ_METHODS], preview: PREVIEW_METHODS, analysis: ANALYSIS_METHODS, write: WRITE_METHODS },
     }));
   }
 
@@ -568,6 +575,37 @@ class FieldworkService {
       return recovery.simulate(dataset, scenario, nowMs);
     });
   }
+
+  /**
+   * Validates a proposed internal recovery follow-up against the current data, simulates its scenario again and shows exactly what would be recorded, without saving anything (read-only preview).
+   * @param {string} proposalJson JSON object text: {"projectId":"QP-2602","actionType":"REQUEST_DEADLINE_EXTENSION","description":"...","parameters":{"extensionHours":72},"scenario":{"projectId":"QP-2602","actions":[{"type":"EXTEND_DEADLINE","hours":72}]},"scenarioResult":{"status":"FEASIBLE_IF_APPROVED","conditions":["CLIENT_APPROVAL"],"remainingShortfallConfirmed":0,"remainingShortfallConditional":0,"costStatus":"KNOWN","totalCost":492,"currency":"EUR"},"evidence":[{"ref":"E4.1","tool":"simulateRecoveryScenario","label":"...","value":0,"unit":"completes","observedAt":null}],"investigation":{"investigationId":"inv_...","mode":"MOCK","question":"..."},"sourceRevision":0,"sourceGeneration":"..."}. scenario and scenarioResult are null when the follow-up relies on no simulation. Unknown fields are refused.
+   * @returns {string} JSON text: { ok, data: { preview, saved, valid, errors, proposal, proposalJson, proposalSha256, revalidation, requiredExternalApprovals, outstandingConditions, store, notice }, meta }. A valid preview approves nothing: recording needs an operator approval and a signed grant from the QuotaPilot web server.
+   */
+  static previewRecoveryAction(proposalJson) {
+    return respond(({ dataset, generation, nowMs }) => actions.previewAction(dataset, parsePayload(proposalJson), generation, nowMs));
+  }
+
+  /**
+   * Lists recorded internal recovery follow-ups, newest first, with their internal status, the operator approval and the external decisions still pending, for one project or for all (read-only).
+   * @param {string} filtersJson JSON object text: {"projectId":"QP-2602","status":"OPEN"}; use "ALL" or leave a field out for no filter. An unknown field is refused.
+   * @returns {string} JSON text: { ok, data: { scope, filters, total, countsByStatus, externalDecisionsPending, actions, filterOptions, notice }, meta }. A recorded action is an internal tracking record; it is never an executed external action.
+   */
+  static listRecoveryActions(filtersJson) {
+    return respond(({ dataset }) => {
+      const { filters, errors } = actions.parseListFilters(parsePayload(filtersJson), dataset);
+      if (errors.length > 0) throw new ServiceError('INVALID_FILTERS', `${errors.length} filter problem${errors.length === 1 ? '' : 's'} found.`, { errors });
+      return { ...actions.buildActionList(dataset, filters), actionTypes: actions.describeCatalogue() };
+    });
+  }
+
+  /**
+   * Gets one recorded internal recovery follow-up with its evidence, approved scenario result, pending external decisions, status history and audit events (read-only).
+   * @param {string} actionId Recovery action ID, for example RA-0001.
+   * @returns {string} JSON text: { ok, data: { action, summary, project, auditEvents, allowedTransitions, notice }, meta }.
+   */
+  static getRecoveryAction(actionId) {
+    return respond(({ dataset }) => actions.buildActionDetail(dataset, actionId));
+  }
 }
 
 class FieldworkOperations {
@@ -622,6 +660,28 @@ class FieldworkOperations {
    */
   static updateFieldworkStage(payloadJson, grant) {
     return mutate('updateFieldworkStage', [payloadJson], grant, (dataset, ctx, meta) => ingest.applyStageUpdate(dataset, parsePayload(payloadJson), ctx, meta));
+  }
+
+  /**
+   * Records an operator-approved internal recovery follow-up as a tracking record that changes no deadline, quota, commitment or other fieldwork figure and contacts nobody; it changes data here, so it requires a signed operator grant from the QuotaPilot web server and is refused without one.
+   * @param {string} proposalJson The exact proposal text returned by previewRecoveryAction (its canonical JSON). Any difference from the approved proposal is refused.
+   * @param {string} approvalJson JSON object text issued by the QuotaPilot web server: {"approvalId":"...","operatorId":"...","expectedRevision":0,"storeGeneration":"...","issuedAtMs":0,"expiresAtMs":0,"proposalSha256":"..."}. It is checked under the store lock: another store generation, a changed revision, expiry and reuse each save nothing. An AI agent cannot create one.
+   * @param {string} grant Signed single-use operator grant issued by the QuotaPilot web server for exactly this proposal and approval. An AI agent cannot create one.
+   * @returns {string} JSON text: { ok, data: { saved, eventType, action, counts, impact, eventId, revision, notice }, meta }. Refusals: APPROVAL_REPLAYED, STORE_GENERATION_MISMATCH, STALE_APPROVAL, APPROVAL_EXPIRED, APPROVAL_MISMATCH, APPROVAL_INVALID, VALIDATION_FAILED.
+   */
+  static recordRecoveryAction(proposalJson, approvalJson, grant) {
+    return mutate('recordRecoveryAction', [proposalJson, approvalJson], grant, (dataset, ctx, meta) =>
+      actions.applyRecord(dataset, parsePayload(proposalJson), parsePayload(approvalJson), ctx, meta));
+  }
+
+  /**
+   * Moves a recorded internal recovery follow-up to another internal status (OPEN, IN_PROGRESS, COMPLETED, CANCELLED), changing the tracking record only and nothing in fieldwork; it changes data here, so it requires a signed operator grant from the QuotaPilot web server and is refused without one.
+   * @param {string} payloadJson JSON object text: {"actionId":"RA-0001","status":"IN_PROGRESS","expectedStatus":"OPEN","note":"..."}. Any other field is refused; a note is required to cancel.
+   * @param {string} grant Signed single-use operator grant issued by the QuotaPilot web server for exactly this payload. An AI agent cannot create one.
+   * @returns {string} JSON text: { ok, data: { saved, eventType, action, counts, impact, eventId, revision, notice }, meta }.
+   */
+  static updateRecoveryActionStatus(payloadJson, grant) {
+    return mutate('updateRecoveryActionStatus', [payloadJson], grant, (dataset, ctx, meta) => actions.applyStatusUpdate(dataset, parsePayload(payloadJson), ctx, meta));
   }
 }
 

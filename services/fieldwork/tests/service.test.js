@@ -7,7 +7,7 @@ import seedModule from '../tools/build-seed.js';
 import datasetModule from '../src/dataset.js';
 import performance from '../src/performance.js';
 import rulesModule from '../src/rules.js';
-import { ENV_KEYS, WRITE_METHODS, freshSeed } from './helpers/harness.js';
+import { ALL_WRITE_METHODS, ENV_KEYS, freshSeed } from './helpers/harness.js';
 
 const { FieldworkService, FieldworkOperations } = serviceModule;
 const { buildSeed, SEED_FILE } = seedModule;
@@ -271,15 +271,17 @@ describe('FieldworkService', () => {
     expect(methods).toEqual(expect.arrayContaining(['getPortfolioOverview', 'getProjectDetails', 'getProjectPerformance', 'getProjectSnapshots', 'getServiceHealth', 'listProjects']));
     expect(methods).toEqual([
       'getAuditTrail', 'getDeliveryForecast', 'getImportTemplate', 'getPortfolioIntelligence', 'getPortfolioOverview', 'getProjectDetails', 'getProjectPerformance',
-      'getProjectSnapshots', 'getProjectVendors', 'getQualityIntelligence', 'getQuotaIntelligence', 'getRecoveryOptions', 'getRegistrationOptions', 'getServiceHealth',
-      'getSurveyPerformance', 'getVendorIntelligence', 'listImportTemplates', 'listProjects', 'previewCsvImport', 'previewProjectRegistration', 'previewSnapshot',
-      'simulateRecoveryScenario',
+      'getProjectSnapshots', 'getProjectVendors', 'getQualityIntelligence', 'getQuotaIntelligence', 'getRecoveryAction', 'getRecoveryOptions', 'getRegistrationOptions',
+      'getServiceHealth', 'getSurveyPerformance', 'getVendorIntelligence', 'listImportTemplates', 'listProjects', 'listRecoveryActions', 'previewCsvImport',
+      'previewProjectRegistration', 'previewRecoveryAction', 'previewSnapshot', 'simulateRecoveryScenario',
     ]);
     // Every mutation lives on a separate class, and each is refused here: changes are not enabled.
-    expect(staticMethods(FieldworkOperations)).toEqual([...WRITE_METHODS].sort());
+    // Phase 3 added the two mutations of internal recovery actions to that class.
+    expect(staticMethods(FieldworkOperations)).toEqual([...ALL_WRITE_METHODS].sort());
     const before = fs.readFileSync(dataFile, 'utf8');
     for (const method of methods) FieldworkService[method]('QP-2601', 'QP-2601');
-    for (const method of WRITE_METHODS) {
+    // Every method of the class, including the two Phase 3 mutations.
+    for (const method of ALL_WRITE_METHODS) {
       expect(JSON.parse(FieldworkOperations[method]('QP-2601', 'QP-2601', 'QP-2601'))).toMatchObject({ ok: false, error: { code: 'WRITES_DISABLED' } });
     }
     expect(fs.readFileSync(dataFile, 'utf8')).toBe(before);

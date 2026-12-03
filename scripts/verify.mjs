@@ -24,12 +24,15 @@ import { LOG_DIR, ROOT } from "./lib/env.mjs";
 const STEPS = [
   { name: "lint", command: "npm run lint" },
   { name: "typecheck", command: "npm run typecheck" },
-  { name: "unit tests", command: "npm run test:unit" },
+  { name: "unit tests", command: "npm run test:unit", tests: true },
   { name: "build", command: "npm run build" },
-  { name: "integration tests (real Gateway)", command: "node scripts/run-tests.mjs integration", phased: "integration" },
-  { name: "e2e tests (Playwright)", command: "node scripts/run-tests.mjs e2e --skip-build", phased: "e2e", needs: "build" },
+  { name: "integration tests (real Gateway)", command: "node scripts/run-tests.mjs integration", phased: "integration", tests: true },
+  { name: "e2e tests (Playwright)", command: "node scripts/run-tests.mjs e2e --skip-build", phased: "e2e", needs: "build", tests: true },
   { name: "security scan", command: "npm run security:scan" },
 ];
+
+/** The AI settings of every test step: mock mode, and nothing that could enable a live model. */
+const MOCK_AI = { AI_MODE: "mock", OPENAI_API_KEY: "", OPENAI_MODEL: "", AI_LIVE_CONFIRM: "" };
 
 const evidenceDir = path.join(LOG_DIR, "evidence");
 
@@ -52,7 +55,11 @@ for (const step of STEPS) {
   }
   console.log(`\n=== ${step.name}: ${step.command} ===`);
   const startedAt = Date.now();
-  const run = spawnSync(step.command, { cwd: ROOT, stdio: "inherit", shell: true });
+  // Every test step runs in mock mode with no model, key or live approval, whatever the shell or .env
+  // says: verification can never make a paid model call. The secret scan keeps the real environment,
+  // because it has to know the secret values it looks for.
+  const env = step.tests ? { ...process.env, ...MOCK_AI } : process.env;
+  const run = spawnSync(step.command, { cwd: ROOT, stdio: "inherit", shell: true, env });
   const seconds = Math.round((Date.now() - startedAt) / 100) / 10;
   // The test runner exits 2 when every phase that ran passed but gated phases were blocked.
   const status = run.status === 0 ? "passed" : step.phased && run.status === 2 ? "partial" : "failed";

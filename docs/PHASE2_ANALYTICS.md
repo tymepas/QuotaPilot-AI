@@ -1,7 +1,11 @@
 # Phase 2: analytics and recovery engine
 
-Status: implemented, tested and provisionally accepted on branch `feature/phase-2-analytics-recovery`
-(started from `main` at `07f1fcd`); committed and pushed to that branch; **not merged, not deployed**.
+Status: implemented, tested, accepted and **merged into `main`** on 4 December 2026 through pull
+request 2 (merge commit `3fcfe52`; the merged tree is identical to the verified implementation
+`752995d` on `feature/phase-2-analytics-recovery`, which started from `main` at `07f1fcd`). **Not
+deployed.** Verification baseline at the merge: 1,113 unit, 98 integration and 97 Playwright tests
+(1,308), unified verification exit code 0, on this machine (not a CI result). Phase 3 builds on it:
+see [PHASE3_AI_COPILOT.md](PHASE3_AI_COPILOT.md); the backend is now 0.4.0 with 32 MCP tools.
 See [DEVELOPMENT_PROGRESS.md](DEVELOPMENT_PROGRESS.md) for the verification record and
 [Approved business decisions](#decisions) below.
 

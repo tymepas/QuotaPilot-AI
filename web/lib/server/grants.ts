@@ -19,7 +19,10 @@ import { grantSigningKey } from "./security";
 const AUDIENCE = "quotapilot-fieldwork";
 const VERSION = "v1";
 
-export type Operation = "registerProject" | "recordSnapshot" | "importCsv" | "recordSoftLaunchReview" | "updateFieldworkStage";
+export type Operation =
+  | "registerProject" | "recordSnapshot" | "importCsv" | "recordSoftLaunchReview" | "updateFieldworkStage"
+  // Phase 3: internal recovery actions. The grant covers the proposal AND the approval.
+  | "recordRecoveryAction" | "updateRecoveryActionStatus";
 
 /** Hash that binds a grant to the exact arguments of one call. */
 function bindingHash(args: string[]): string {

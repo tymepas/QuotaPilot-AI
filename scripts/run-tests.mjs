@@ -40,12 +40,15 @@ const skipBuild = process.argv.includes("--skip-build");
 const SUITES = {
   integration: {
     "read-only": "npx vitest run --project integration",
-    writes: "npx vitest run --project integration-writes",
+    // Recovery actions first, on the freshly reset store; then the ingestion changes, whose last
+    // test records the state that the persistence phase compares after the restart.
+    writes: "npx vitest run --project integration-actions && npx vitest run --project integration-writes",
     persistence: "npx vitest run --project integration-persistence",
   },
   e2e: {
     "read-only": "npx playwright test --project=desktop --project=mobile --project=gateway-down",
-    writes: "npx playwright test --project=changes",
+    // "changes" depends on "copilot-actions", so the two never run at the same time on the one store.
+    writes: "npx playwright test --project=copilot-actions --project=changes",
     persistence: "npx playwright test --project=persistence",
   },
 };
@@ -75,6 +78,11 @@ function runPhase(name, environment, gateway, extraEnv = {}) {
     QUOTAPILOT_TEST_STORE_DIR: environment.dir,
     QUOTAPILOT_TEST_NOW: TEST_NOW,
     QUOTAPILOT_TEST_PHASE: name,
+    // Tests never call a model, whatever the shell or .env says: mock mode, no key, no live approval.
+    AI_MODE: "mock",
+    OPENAI_API_KEY: "",
+    OPENAI_MODEL: "",
+    AI_LIVE_CONFIRM: "",
     ...extraEnv,
   });
   const passed = status === 0;

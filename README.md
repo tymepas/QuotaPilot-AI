@@ -14,10 +14,13 @@ Built for the *Build Without APIs* AI Hackathon (5 December 2026). The backend i
 classes; [GraftCode Gateway](https://graftcode.com) exposes their public methods as a generated typed
 client (a "Graft") and as native MCP tools. No REST layer was written.
 
-> **Status: Phases 0 and 1 complete and merged into `main` (merge commit `07f1fcd`). Phase 2,
-> analytics and a read-only recovery simulator, is implemented on `feature/phase-2-analytics-recovery`
-> provisionally accepted, committed and pushed to that branch (not merged); see
-> [docs/PHASE2_ANALYTICS.md](docs/PHASE2_ANALYTICS.md).**
+> **Status: Phases 0, 1 and 2 are complete and merged into `main` (pull request 1, merge commit
+> `07f1fcd`; pull request 2, merge commit `3fcfe52`; see
+> [docs/PHASE2_ANALYTICS.md](docs/PHASE2_ANALYTICS.md)). Phase 3, the AI Fieldwork Copilot with
+> human-approved internal recovery actions, is implemented and tested on
+> `feature/phase-3-ai-copilot` and proposed for `main` through pull request 3; it is not merged. It runs in mock mode: no
+> language model has been called, and live-model quality is unverified. See
+> [docs/PHASE3_AI_COPILOT.md](docs/PHASE3_AI_COPILOT.md).**
 > Saving changes is switched
 > on only when the Gateway's network isolation is verified and operator access is set up; the write
 > and persistence paths were verified end to end against a real Gateway. See
@@ -54,16 +57,28 @@ client (a "Graft") and as native MCP tools. No REST layer was written.
   names it, never silently dropped.
 - **Genuine connectivity status**: the header indicator makes a real generated-Graft call and a real MCP
   `tools/list` on every check. If the Gateway is down the app says so and shows no figures.
-- **19 backend methods**, each available as a Graft method and an MCP tool: 11 read, 3 preview
-  (`FieldworkService`) and 5 that change data (`FieldworkOperations`). The five need a signed operator
+- **Analytics and recovery simulation** (Phase 2): survey performance, quota intelligence, vendor
+  intelligence, quality, an explainable baseline forecast and a read-only, deterministic recovery
+  simulator (`/projects/QP-2602/performance`, `/quotas`, `/vendors`, `/quality`, `/recovery`,
+  `/vendors`, `/recovery`). See [docs/PHASE2_ANALYTICS.md](docs/PHASE2_ANALYTICS.md).
+- **AI Fieldwork Copilot** (`/copilot`, Phase 3): ask about delivery risk for the portfolio or one
+  project. It reads ten read-only fieldwork tools through the Gateway's native MCP endpoint with the
+  OpenAI Agents SDK, shows the evidence behind every finding, evaluates recovery scenarios with the
+  deterministic simulator, and prepares editable communication drafts that it never sends. In the
+  default **mock mode no language model is called**: a deterministic planner runs the real tools.
+- **Human-approved recovery actions** (`/actions`, Phase 3): the copilot can propose an internal
+  follow-up; only a signed-in operator can review it, confirm or reject it, and track it. A recorded
+  action is an internal record: it changes no deadline, quota, commitment or budget, and external
+  decisions stay pending.
+- **32 backend methods**, each available as a Graft method and an MCP tool: 21 read and 4 preview
+  (`FieldworkService`) and 7 that change data (`FieldworkOperations`). The seven need a signed operator
   grant that only the web server can issue.
 - **Deterministic synthetic dataset**: 8 fictional projects, 52 snapshots, quota and vendor
   observations, one scenario each (healthy, deadline shortfall, declining incidence, quota imbalance,
   quality rejections, stale data, soft launch, completed).
 
-The other modules (Survey Performance, Quota Intelligence, Vendor Intelligence, Recovery Engine,
-AI Fieldwork Copilot, Communication and Action Centre) are **planned** and appear in the navigation
-labelled as such.
+Every module in the navigation is operational. Phase 4 (final refinement, review and submission
+readiness) is planned and not started.
 
 ## Architecture in one picture
 
@@ -192,6 +207,8 @@ instance you are connected to. Details and the rollback command are in "Network 
 | `npm run test:unit` | Vitest unit tests: calculation engine, rules, model, CSV, ingestion, store, grants, service envelope, web formatting and contract |
 | `npm run test:integration` | Tests against a real, isolated test Gateway: generated Graft + native MCP |
 | `npm run test:e2e` | Build, then Playwright (desktop, mobile, Gateway-down) against the isolated test Gateway |
+| `npm run store:rotate-generation -- --confirm` | Last step of a store restore: gives the store a new generation so approvals issued before the restore are refused. Changes nothing else |
+| `npm run eval:live -- --confirm-paid-run` | OPTIONAL, PAID, not part of `verify`: live-model evaluation of the copilot. Refuses to run without explicit activation (see docs/PHASE3_AI_COPILOT.md, "Live activation") |
 | `npm run lint` / `typecheck` / `build` | ESLint, TypeScript, production build |
 | `npm run security:scan` | Scan trackable files, the browser bundle and local evidence for secrets and prohibited paths |
 | `npm run verify` | Everything above in order. Exit 0 passed, 2 partial (write-path tests blocked because network isolation is not verified), 1 failed |
@@ -246,7 +263,10 @@ docs/                   Product, architecture, data model, business rules, Graft
   and reordering made outside the application. It is not externally anchored: someone with
   administrator access to the machine can rewrite the whole store, trail included, and no check here
   can detect that.
-- **No AI model is called.** `AI_MODE=mock` is the default and `OPENAI_API_KEY` is not read by any code.
+- **No AI model has been called.** `AI_MODE=mock` is the default: the copilot then runs a deterministic
+  planner and calls no model. The live OpenAI path exists and reads `OPENAI_API_KEY` only when
+  `AI_MODE=openai`, `OPENAI_MODEL` and `AI_LIVE_CONFIRM=I_APPROVE_PAID_MODEL_CALLS` are all set in the
+  web server's environment. It has not been activated; live-model quality is unverified.
 
 ## Documentation
 
@@ -256,4 +276,6 @@ docs/                   Product, architecture, data model, business rules, Graft
 [Business rules](docs/BUSINESS_RULES.md) ·
 [GraftCode integration](docs/GRAFTCODE_INTEGRATION.md) ·
 [Testing strategy](docs/TESTING_STRATEGY.md) ·
+[Phase 2 analytics](docs/PHASE2_ANALYTICS.md) ·
+[Phase 3 AI copilot](docs/PHASE3_AI_COPILOT.md) ·
 [Development progress](docs/DEVELOPMENT_PROGRESS.md)

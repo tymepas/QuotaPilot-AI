@@ -54,6 +54,31 @@ describe("after a Gateway restart", () => {
     expect(await storeState()).toEqual(before);
   });
 
+  it("recorded recovery actions, their history and their audit events survived the restart", async () => {
+    const kept = JSON.parse(fs.readFileSync(path.join(RUN.storeDir, "actions-after-writes.json"), "utf8"));
+    const detail = dataOf(await graft<AnyData>("getRecoveryAction", kept.actionId));
+    expect(detail.action).toMatchObject({ actionId: kept.actionId, internalOnly: true, status: "IN_PROGRESS", storeGeneration: kept.storeGeneration, approval: { approvalId: kept.approval.approvalId, approvedBy: "test-operator" } });
+    expect(detail.action.history.map((h: AnyData) => h.event)).toEqual(["RECORDED", "STATUS_CHANGED"]);
+    expect(detail.auditEvents.map((e: AnyData) => e.operation)).toEqual(["recordRecoveryAction", "updateRecoveryActionStatus"]);
+    expect(detail.auditEvents[0].eventId).toBe(kept.eventId);
+    expect(dataOf(await mcp.callEnvelope("getRecoveryAction", { actionId: kept.actionId }))).toEqual(detail);
+    const list = dataOf(await graft<AnyData>("listRecoveryActions", "{}"));
+    expect(list.totalRecorded).toBe(3);
+    expect(dataOf(await mcp.callEnvelope("listRecoveryActions", { filtersJson: "{}" }))).toEqual(list);
+    // The same store instance: a restart of the Gateway does not change the store generation.
+    expect((await graft("getServiceHealth")).meta.storeGeneration).toBe(kept.storeGeneration);
+  });
+
+  it("C. an approval used before the restart is still refused, with a brand-new grant, by a new process", async () => {
+    const before = await storeState();
+    const kept = JSON.parse(fs.readFileSync(path.join(RUN.storeDir, "actions-after-writes.json"), "utf8"));
+    const args = [kept.proposalJson, JSON.stringify(kept.approval)];
+    // Nothing of the first Gateway process is left: the replay protection is the stored record.
+    const refused = await operate<AnyData>("recordRecoveryAction", args, mintGrant("recordRecoveryAction", args));
+    expect(refused).toMatchObject({ ok: false, error: { code: "APPROVAL_REPLAYED", details: { actionId: kept.actionId } } });
+    expect(await storeState()).toEqual(before);
+  });
+
   it("authorised changes keep working after the restart", async () => {
     const before = await storeState();
     const args = [JSON.stringify({ projectId: "QP-2601", snapshotAt: "2026-12-03T08:45:00Z", grossCompletes: 668, rejectedCompletes: 21 })];

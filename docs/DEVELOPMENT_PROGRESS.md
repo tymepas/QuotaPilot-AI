@@ -1,8 +1,7 @@
 # Development progress
 
-Last updated: 4 December 2026 (Phase 1 merged into `main`; Phase 2 accepted subject to a targeted
-recovery-engine review, corrected, verified, committed and pushed on
-`feature/phase-2-analytics-recovery`; pull request 2 open, not merged).
+Last updated: 4 December 2026 (Phases 1 and 2 merged into `main`; Phase 3 implemented, tested,
+reviewed and finalised on `feature/phase-3-ai-copilot` for pull request 3; not merged).
 
 States used here, each a separate fact:
 
@@ -23,8 +22,9 @@ Only claims with evidence are made. Where something was not done or not run, it 
 |---|---|
 | 0: read-only vertical slice | Implemented, Tested, Committed (`910a401` on `main`), Pushed to the private repository's `main`. Not deployed |
 | 1: fieldwork intelligence and guarded write path | Implemented, Tested, **Accepted** (3 December 2026), Committed (`ca3d58b`, then the verified tree `60a2d0b`), Pushed, and **Merged into `main`** through pull request 1 (merge commit `07f1fcd`; the merged tree is identical to the verified `60a2d0b` tree). Not deployed |
-| 2: analytics and recovery engine | Implemented, Tested, **provisionally Accepted** (3 December 2026), Committed on `feature/phase-2-analytics-recovery` (branched from `07f1fcd`) as `feat: implement advanced fieldwork analytics and recovery simulation` and Pushed to that branch. **Not merged, not deployed.** See "Phase 2" below and [PHASE2_ANALYTICS.md](PHASE2_ANALYTICS.md) |
-| 3 and 4 | Planned, nothing implemented |
+| 2: analytics and recovery engine | Implemented, Tested, **Accepted**, Committed (`43602d5`, then the targeted-review fix `752995d`), Pushed, and **Merged into `main`** on 4 December 2026 through pull request 2 (merge commit `3fcfe52`; the merged tree is identical to the verified `752995d` tree). Not deployed. See "Phase 2" below and [PHASE2_ANALYTICS.md](PHASE2_ANALYTICS.md) |
+| 3: AI Fieldwork Copilot and human-approved recovery actions | **Implemented and Tested** on `feature/phase-3-ai-copilot` (branched from `main` at `3fcfe52`), provisionally accepted, reviewed and finalised on 4 December 2026. This document is part of the Phase 3 commit, which is proposed for `main` through pull request 3; the commit hash and the pull request's state are in the Git history and on GitHub, not here. **Not merged, not deployed.** Mock mode only: no model call has been made and live-model quality is unverified. See "Phase 3" below and [PHASE3_AI_COPILOT.md](PHASE3_AI_COPILOT.md) |
+| 4 | Planned, nothing implemented |
 
 **Overall Phase 1 status: COMPLETE and accepted, with two stated limits.** `npm run verify` ends
 `VERIFY PASSED` (exit code 0) with every phase run: 1,006 unit tests, 81 integration tests against the
@@ -40,10 +40,172 @@ began; only documentation was edited afterwards. The limits are not test failure
    changes enabled, but the demo workspace is still at revision 0: no change has been saved there yet.
    The project never reads or handles the operator's access code.
 
-## Phase 2: analytics and recovery engine (branch `feature/phase-2-analytics-recovery`)
+## Phase 3: AI Fieldwork Copilot and human-approved recovery actions (branch `feature/phase-3-ai-copilot`)
 
-**Status: COMPLETE and provisionally accepted on 3 December 2026; Committed and Pushed to the feature
-branch; not merged, not deployed.** Starting point: `main` at `07f1fcd`, identical to the
+**Status: implementation COMPLETE, tested, reviewed and finalised for pull request 3; not merged,
+not deployed. Live-model validation: NOT DONE (no model call was made).** Starting point: `main` at
+`3fcfe52` (identical to `origin/main`), working tree clean. Reference:
+[PHASE3_AI_COPILOT.md](PHASE3_AI_COPILOT.md).
+
+| Area | Implemented | Tested | Evidence |
+|---|---|---|---|
+| Copilot workspace `/copilot`: scope and project selector, 20 guided questions, free text, live progress from recorded tool calls, findings with evidence, recovery option cards, conditions, uncertainties, next steps | Yes | Yes | `tests/e2e/copilot.spec.ts`, `mobile.spec.ts` |
+| OpenAI Agents SDK 0.23.1: one agent, server-side runner, tracing disabled | Yes | Yes (mock and model substitutes) | `copilot-boundary.test.ts`, `copilot-evals.test.ts`, `tests/integration/copilot.test.ts` |
+| Native GraftCode MCP through the SDK's MCP client; fixed loopback endpoint | Yes | Yes, against the real Gateway | `tests/integration/copilot.test.ts` |
+| Static allowlist of 10 read-only tools out of 32; SDK filter, offer and invocation guard; deny by default | Yes | Yes | `copilot-boundary.test.ts`, evaluation E18, `copilot.test.ts` |
+| Mock mode (default): deterministic planner and composer behind the same runner, guard and validation; real MCP calls | Yes | Yes | all of the above |
+| Live OpenAI mode: explicit model, key and approval required; no fallback; operator only; usage limits | Yes | Configuration, failure and limits only. **No live call** | `copilot-boundary.test.ts` ("execution modes") |
+| Evidence extraction with application-issued references; evidence explorer | Yes | Yes | evaluations E01 to E12, `copilot.spec.ts` |
+| Output validation (references, numbers, scope, simulation, claims, abstention); evidence-only fallback | Yes | Yes | evaluations E13 to E28 |
+| Recovery recommendations from the deterministic simulator only, with conditions, approvals, uncertainties and limits | Yes | Yes | evaluations E03, E06 to E11, E26, E28; `copilot.test.ts` (every option compared with a direct simulation) |
+| Communication drafts (4 kinds), editable, copyable, never sent | Yes | Yes | evaluation E12, `copilot.spec.ts` (clipboard read back) |
+| Backend contract 0.4.0: `previewRecoveryAction`, `listRecoveryActions`, `getRecoveryAction`, `recordRecoveryAction`, `updateRecoveryActionStatus`; `storeGeneration` in `meta` | Yes | Yes | `actions.test.js`, `gateway.test.ts` (32 tools), `recovery-actions.test.ts` |
+| Hardening A: backend-atomic expected revision | Yes | Yes | `actions.test.js` ("A."), `recovery-actions.test.ts` ("A.", two approvals for one revision), `copilot-actions.spec.ts` (stale) |
+| Hardening B: expiry at execution time | Yes | Yes | `actions.test.js` ("B."), `recovery-actions.test.ts` ("B."), `copilot-actions.spec.ts` (expired) |
+| Hardening C: persistent replay protection | Yes | Yes, including after a Gateway restart and with three concurrent confirmations | `actions.test.js` ("C."), `recovery-actions.test.ts` ("C."), `persistence.test.ts` ("C.") |
+| Hardening D: store generation binding; reset and restore semantics; `store:rotate-generation` | Yes | Yes | `actions.test.js` ("store generation", "D."), `recovery-actions.test.ts` ("D.") |
+| Hardening E: exact proposal, operator and session binding | Yes | Yes | `actions.test.js` ("E."), `copilot-boundary.test.ts` (review token), `recovery-actions.test.ts` ("E."), `copilot-actions.spec.ts` (edited proposal and token) |
+| Review, reject, confirm in the browser; recorded action with evidence, approval, history and audit events | Yes | Yes | `copilot-actions.spec.ts` |
+| Tracking view `/actions` with backend filters and counts; action detail; internal status lifecycle | Yes | Yes | `copilot-actions.spec.ts`, `persistence.spec.ts` |
+| Entry points from the command centre, project overview, quota, vendor, quality and recovery views | Yes | Yes | `copilot.spec.ts` |
+| Deterministic evaluation suite, 28 cases | Yes | Yes | `logs/evidence/copilot-evals.json` |
+| Optional live evaluation harness (`npm run eval:live`) | Yes | **Not run** (paid). Checked only that it refuses without activation | `scripts/live-eval.mjs` |
+| Stale Phase 2 status wording corrected (CLAUDE.md, README.md, this file, PHASE2_ANALYTICS.md) | Yes | n/a | this change set |
+
+### Demonstration scenarios (mock mode, seeded fixture, reference time 3 December 2026 09:00 UTC)
+
+| Scenario | Fixture | Result |
+|---|---|---|
+| A. Portfolio investigation | all | Critical 1, At risk 2, Watch 1, insufficient data 1 of 7 active; findings follow the backend's attention queue (QP-2602 first) |
+| B. Deadline risk | QP-2602 | Net valid 475 of 800; baseline 569, shortfall 231; confirmed incremental capacity 120 leaves 111 short; a hypothetical 72-hour extension leaves 0 short at EUR 492 with budget not provided: `FEASIBLE_IF_APPROVED`, conditions client approval **and** budget confirmation |
+| C. Critical hard quota | QP-2604 | 3 of 3 hard cells unmet while the total is 847 of 1,200 and is projected to be reached; joint feasibility `NOT_ESTABLISHED`; continuing as is is `INFEASIBLE` |
+| D. Capacity double counting | QP-2605 | CM-2605-01 is confirmed for 40 but `INCLUDED_IN_BASELINE`: explained, counted in no option; escalation proposed |
+| E. Insufficient data | QP-2606 | Snapshot 94 hours old: abstains, simulates nothing, proposes a request for updated observations |
+| F. Human-approved follow-up | QP-2602 | Deadline extension request reviewed, rejected once (nothing recorded), then confirmed as `RA-0001`: revision +1, one audit event, deadline and commitments unchanged, client and commercial decisions pending |
+
+### Verification run of record (4 December 2026, this machine)
+
+`npm run verify` → **VERIFY PASSED**, exit code 0, every phase run, no test skipped, retries 0. These
+are local results, not CI results. The run of record is the last complete run on 4 December 2026,
+made after the finalisation review's changes (below) on the tree that was committed: no code or test
+file changed after it began; only documentation was edited afterwards. Earlier complete runs the
+same day, each superseded by later changes: 1,438 tests, then 1,440 (the implementation as first
+reported), then 1,456 during the review.
+
+| Step | Result |
+|---|---|
+| Lint, type-check, production build | Passed |
+| Unit tests | **1,214 passed** in 26 files (as first reported: 1,200 in 24; Phase 2: 1,113 in 21) |
+| Integration, real test Gateway | **125 passed**: read-only 72, writes 46 (recovery actions 10 + ingestion 36), persistence 7 (as first reported: 119; Phase 2: 98) |
+| Playwright (Microsoft Edge) | **121 passed**: read-only 96 (desktop, mobile, Gateway-down), writes 22 (recovery actions 9 + ingestion 13), persistence 3 (Phase 2: 97) |
+| Total | **1,460 passed** (as first reported: 1,440; Phase 2: 1,308) |
+| Secret scan | Passed |
+| `npm audit`, and `npm audit --omit=dev` | 0 vulnerabilities, after the `tar` override (below). Before it: 4 high-severity findings, all one chain |
+| `git diff --check` | Clean |
+| Demo workspace | Unchanged (fingerprint identical before and after both runner steps) |
+| Paid model calls | None |
+
+No test is skipped and retries are 0. Existing tests whose expectations changed, each because the
+contract changed and none weakened: the method and tool inventories (22 → 25 service methods, 5 → 7
+mutations, 27 → 32 tools) in `operations.test.js`, `service.test.js`, `gateway.test.ts`,
+`dashboard.spec.ts`, `states.spec.ts`; the service health dataset (two new fields); the store tests
+that compared a reset or committed document with the seed byte for byte (a reset now writes the seed
+plus a new store generation, asserted explicitly); the navigation tests (the copilot is a live link
+and nothing is listed as planned).
+
+Runs that did not pass, and why, before the run of record: (1) the first backend unit run failed the
+eight inventory and seed-equality tests listed above; (2) the first integration run failed two
+Phase 1 write tests because a new Phase 3 test recorded QP-2601 snapshots that their fixed
+expectations depend on: the new test was changed to use QP-2603; (3) the first Playwright run failed
+four new tests: three were faults in the tests (Windows clipboard line endings; a pattern that
+matched the operator's own question; expecting a sign-in prompt on a read-only instance, where the
+application correctly says the instance is read-only), one in the second run was a real defect (below);
+(4) the secret scan flagged two key-shaped placeholder strings in a new unit test, which were
+replaced. Each time the affected suite was run again in full.
+
+### Defects found and fixed during Phase 3
+
+| Defect | Fix |
+|---|---|
+| On `/actions`, "Clear filters" left the status dropdown on its previous choice (an uncontrolled field surviving client-side navigation), so the next filter was applied on top of it. Found by a Playwright test | The filter form is keyed on the current query |
+| The first client status draft carried the internal incremental cost and budget condition | A client message now mentions only what concerns the client; cost, budget and vendor matters stay internal |
+| The first vendor follow-up draft listed commitments of two different vendors | One message concerns one vendor |
+| An infeasible baseline with a remaining shortfall of 0 against the total (hard quota cells short) read as contradictory | The simulator's own reason and the hard quota coverage are stated first |
+| The provider's structured-output mode accepts only part of JSON Schema; the bounded draft schema used size keywords | The model is given the structure without size keywords; sizes are enforced by validation. Not verified against a live provider |
+
+### Finalisation review (4 December 2026)
+
+A focused review before the commit: the dependency advisory, the AI boundary, the approval boundary,
+live-mode readiness, and the whole working-tree diff. No model call was made. What it found and
+changed:
+
+| Finding | Kind | Change |
+|---|---|---|
+| `npm audit`: 4 high-severity findings, one chain: `tar` 7.5.22 (20 advisories, affected `<= 8.0.1`), pinned exactly by `@openai/agents-core` 0.23.1, a production dependency. **Not reachable here**: the only SDK code that uses `tar` is the Docker sandbox module, which writes archive headers and never extracts or parses an archive; this application does not load that module, and loads no `tar` module at all (measured) | Dependency | npm override `@openai/agents-core` → `tar` 8.1.2, SDK version unchanged. `npm audit` and `npm audit --omit=dev`: 0 vulnerabilities. `tests/unit/dependency-surface.test.ts` keeps the override, the unreachability and the SDK module's compatibility under test. Residual risk in [PHASE3_AI_COPILOT.md](PHASE3_AI_COPILOT.md), section 3 |
+| A live model could simulate a scenario and then leave its card out of the answer, so an unfavourable simulation would not be shown. Mock mode never did this | AI boundary, real gap (live mode only) | The application now adds a card for every simulation of the investigation that the draft did not list, with the simulator's outcome, conditions and uncertainties (`withEverySimulation`). Tested with a model substitute |
+| The evidence that tracing is disabled was taken under `NODE_ENV=test`, where the SDK disables tracing by itself | Test evidence | A child process outside the test environment measures it: the SDK default emits trace events; the global switch alone, the runner switch alone and the application's settings each emit none |
+| Unit tests and `npm run verify` relied on the absence of live settings in the shell, not on forcing mock mode | Test safety | The vitest unit and integration projects and the test steps of `verify` now set `AI_MODE=mock` with an empty key, model and confirmation, like the test runner already did. A unit test asserts the environment it runs in |
+| A provider failure, and the live usage limits, had no direct test | Test coverage | Added: a thrown provider error yields `MODEL_REQUEST_FAILED`, no recommendation and no proposal; one live run at a time, the run cap, and joining an identical running request |
+| The structured output type handed to a provider still carried one numeric bound (`minimum`, from an integer field) | Live readiness | The provider-facing type has no bound; the application's validation still requires the integer. `tests/unit/copilot-live-readiness.test.ts` captures the whole request a provider would receive |
+| Expiry was tested against time passing, but not against the frozen fieldwork reference clock | Approval boundary, test coverage | A test freezes the reference clock in 2020 and in 2035: expiry follows the real clock in both. No code change was needed |
+| Two "every mutation is refused" loops (read-only instance; no or forged grant) still listed the five Phase 1 mutations | Test coverage | Both now cover all seven, through the generated client and MCP. No code change was needed |
+
+Confirmed without change: the three allowlist layers and deny-by-default; no preview or mutation tool
+reachable; the MCP address is the application's; no secret, grant, approval or path in what the model
+receives; no fallback between modes; deadlines and limits; rejected or invalid drafts become
+evidence-only answers that carry no proposal; the backend's approval checks under the writer lock
+(operator, replay, generation, revision, expiry, proposal hash, revalidation) in the same file
+replacement as the action and its audit event; a reset or `store:rotate-generation` invalidates
+outstanding approvals; recording or completing an action changes no deadline, quota, commitment,
+allocation, count or budget and reaches no external system. The Phase 1 operations were left on
+their existing binding, as scoped: no security regression was found there.
+
+What validation does and does not establish is set out in
+[PHASE3_AI_COPILOT.md](PHASE3_AI_COPILOT.md), section 8: structured claims are machine-checked
+exactly; prose a model writes is not verified for meaning.
+
+The eight existing tests whose expectations changed in Phase 3 were re-read line by line: every
+replaced assertion is the same or stricter (larger inventories asserted exactly; a seed comparison
+that now also asserts the new store generation), and no security or business assertion was removed.
+
+Change inventory at the commit, against `main`: **97 files, 50 modified and 47 new, none deleted**.
+Reconciliation with the first report, by file modification time against that report's verification
+log: 76 of the 97 files are unchanged since then; the review edited 15 files already in the change
+set, added three new files (`tests/support/tracing-probe.mjs`,
+`tests/unit/dependency-surface.test.ts`, `tests/unit/copilot-live-readiness.test.ts`) and changed
+three tracked files Phase 3 had not touched (`scripts/verify.mjs`,
+`tests/integration/readonly-surface.test.ts`, `tests/integration/writes/authorisation.test.ts`).
+That puts the first report's tree at 91 files (47 modified, 44 new). The desktop application showed
+90 at the time; the one-file difference could not be traced from Git and is not explained here.
+Generated, temporary and ignored artefacts are not part of it: `.env`, `.quotapilot/`,
+`.graftcode/`, `gg.exe`, `logs/`, `node_modules/`, `playwright-report/`, `test-results/`,
+`web/.next/`, the fieldwork store and its backups.
+
+### Not done, limits, and decisions for the product owner
+
+- **Not merged.** The Phase 3 commit is on `feature/phase-3-ai-copilot` and is proposed through pull
+  request 3. `main` is untouched at `3fcfe52`.
+- **No paid model call was made.** `AI_MODE=mock`; the live evaluation harness was not run. A bounded
+  live smoke test is proposed for Phase 4 in [PHASE3_AI_COPILOT.md](PHASE3_AI_COPILOT.md), section 15;
+  it needs the product owner's explicit approval.
+- **The demo workspace was not reset or changed**: still the Phase 2 fixtures at revision 0, with no
+  audit event and no recorded action. It has no persisted store generation and is identified by a
+  derived one until its first saved change. The demo Gateway was restarted once to load backend
+  0.4.0 (needed for `npm run graft:sync`); it reports changes enabled.
+- The write path, including recording a recovery action, was exercised on the isolated test instance
+  only, never on the demo instance.
+- No firewall, Gateway version, repository visibility or deployment change.
+- The `tar` advisory is remediated by an npm override, not by the SDK: the override should be removed
+  when `@openai/agents-core` pins a patched `tar` itself (see "Finalisation review").
+- Known limitations: [PHASE3_AI_COPILOT.md](PHASE3_AI_COPILOT.md), section 17.
+
+## Phase 2: analytics and recovery engine (merged)
+
+**Status: COMPLETE, accepted, and merged into `main` on 4 December 2026 through pull request 2 (merge
+commit `3fcfe52`, tree identical to the verified implementation `752995d`); not deployed.** The
+verification baseline at the merge was 1,113 unit, 98 integration and 97 Playwright tests (1,308),
+unified verification exit code 0, on this machine: a local result, not a CI result. The record below
+is kept as written before the merge. Starting point: `main` at `07f1fcd`, identical to the
 verified Phase 1 tree `60a2d0b`; the working tree was clean. Definitions, formulas, constraints,
 fixtures and contracts: [PHASE2_ANALYTICS.md](PHASE2_ANALYTICS.md).
 
@@ -128,9 +290,13 @@ the complete reruns above passed.
   changes enabled, revision 0, 8 projects, 52 snapshots, 112 quota observations, no audit events, and
   the Phase 2 fixtures and recovery scenarios present.
 - No AI model call, no OpenAI dependency, `AI_MODE=mock`. No firewall or Gateway version change.
-- Nothing committed, pushed or merged.
+- (At the time of that run nothing was committed. Phase 2 was committed, pushed and merged afterwards; see the summary.)
 
-## Phase 3 hardening considerations (recorded, not implemented)
+## Phase 3 hardening considerations (recorded at Phase 2; implemented in Phase 3 for recovery actions)
+
+All four items below are now implemented for the recovery action boundary; see "Phase 3" above and
+[PHASE3_AI_COPILOT.md](PHASE3_AI_COPILOT.md), section 13. The Phase 1 operations (registration,
+snapshot, CSV import) keep their Phase 1 binding, which is listed there as a known limitation.
 
 The Phase 3 AI access requirements approved at Phase 2 acceptance (explicit read-only tool
 allowlist, mutation tools and security material outside the agent, recording through the trusted
@@ -393,9 +559,9 @@ by the Phase 1 run above. Every Phase 0 fixture figure is still asserted unchang
 | `.npmrc` and `package-lock.json` contain no credentials; the registry serves the generated client anonymously | Unchanged. Confirm with GraftCode before publishing publicly |
 | The lockfile entry for the generated client has no integrity hash | Unchanged. The backend package version is raised whenever the published contract changes (`0.2.0`, then `0.2.1`), and an integration test fails if the installed client is another version |
 
-## Remaining roadmap (as planned before Phase 2; Phase 2 is now implemented, see above)
+## Remaining roadmap (as planned before Phase 2; Phases 2 and 3 are now implemented, see above)
 
-Revised by the product owner on 3 December 2026. No work on these phases has started.
+Revised by the product owner on 3 December 2026. Phase 4 has not started.
 
 | Phase | Scope |
 |---|---|
@@ -423,8 +589,11 @@ paid model call is made without the product owner's approval.
 
 ## Open items for the product owner
 
-1. Pull request 1 was merged on 3 December 2026 (`07f1fcd`). Review the Phase 2 working tree on
-   `feature/phase-2-analytics-recovery`; nothing of Phase 2 is committed yet.
+1. Pull requests 1 and 2 are merged (`07f1fcd`, `3fcfe52`). **Review and decide on pull request 3
+   (Phase 3, `feature/phase-3-ai-copilot`): it is not merged**, and will not be until you ask. Decide
+   whether to approve the bounded live smoke test proposed for Phase 4: `AI_MODE=mock` is in force,
+   no model has been called, and live-model quality is unverified (see section 15 of
+   [PHASE3_AI_COPILOT.md](PHASE3_AI_COPILOT.md)).
 2. Try a first change on the demo instance (register a project, record a snapshot): changes are
    enabled there and nothing has been saved yet. `npm run demo:reset -- --confirm` restores the seed.
 3. If you want isolation proven rather than configured, run the probe that `npm run network:check`

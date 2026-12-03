@@ -40,8 +40,8 @@ cell, a batch of quality rejections, or data that quietly stopped updating are f
 | 4 | Quota Intelligence | Quota structure, lagging cells, feasibility | **Implemented in Phase 2** (cell pace and projection, hard/soft, matrix, joint feasibility, outstanding hard requirements) |
 | 5 | Vendor Intelligence | Supplier delivery, quality and capacity | **Implemented in Phase 2** (project comparison with denominators and coverage; portfolio vendor overview) |
 | 6 | Recovery Engine | Options to recover a project at risk | **Implemented in Phase 2** as a read-only deterministic simulator with candidate scenarios; recording approved actions is Phase 3 |
-| 7 | AI Fieldwork Copilot | Natural-language questions and actions over MCP tools | Planned (27 MCP tools exist and are verified, 8 of them analytical; an agent cannot change data without an operator grant) |
-| 8 | Communication and Action Centre | Draft client and vendor updates, action log | Planned |
+| 7 | AI Fieldwork Copilot | Natural-language questions and actions over MCP tools | **Implemented in Phase 3** (`/copilot`): one agent on the OpenAI Agents SDK, ten read-only native MCP tools out of 32, evidence-grounded findings, recovery options from the deterministic simulator. It asks and proposes; it cannot change data. Mock mode by default; no model has been called and live-model quality is unverified. See [PHASE3_AI_COPILOT.md](PHASE3_AI_COPILOT.md) |
+| 8 | Communication and Action Centre | Draft client and vendor updates, action log | **Implemented in Phase 3**: editable drafts that are never sent (in the copilot), and human-approved internal recovery actions with a tracking view (`/actions`). An action is an internal record; external decisions stay pending |
 
 ## Phase 0 requirements and their status
 

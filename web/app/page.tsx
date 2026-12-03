@@ -4,6 +4,7 @@ import Link from "next/link";
 import { ProjectTable } from "@/components/ProjectTable";
 import { RiskDistribution } from "@/components/RiskDistribution";
 import { RiskBadge } from "@/components/status";
+import { CopilotLink } from "@/components/copilot/CopilotLink";
 import { Card, CardHeader, EmptyState, ErrorPanel, KpiCard, PageHeader } from "@/components/ui";
 import { CLOCK_LABELS, formatCount, formatDateTime, formatDay, formatPct, formatRemaining } from "@/lib/format";
 import { toErrorView, type ErrorView } from "@/lib/server/errors";
@@ -29,7 +30,9 @@ const header = (
   <PageHeader
     title="Fieldwork Command Centre"
     description="Which projects need attention now, how far the portfolio is from its sample targets, and how current the data is."
-  />
+  >
+    <CopilotLink guide="portfolio-attention" label="Ask the copilot what needs attention" />
+  </PageHeader>
 );
 
 export default async function CommandCentrePage() {

@@ -33,6 +33,14 @@ export const ANALYSIS_METHODS = [
   "getDeliveryForecast", "getRecoveryOptions", "simulateRecoveryScenario",
 ];
 export const WRITE_METHODS = ["registerProject", "recordSnapshot", "importCsv", "recordSoftLaunchReview", "updateFieldworkStage"];
+/** Phase 3 internal recovery actions: one read-only preview, two reads and two mutations. */
+export const ACTION_PREVIEW_METHODS = ["previewRecoveryAction"];
+export const ACTION_READ_METHODS = ["listRecoveryActions", "getRecoveryAction"];
+export const ACTION_WRITE_METHODS = ["recordRecoveryAction", "updateRecoveryActionStatus"];
+/** Every method of FieldworkOperations. The five ingestion mutations keep their own list: each has example arguments below. */
+export const ALL_WRITE_METHODS = [...WRITE_METHODS, ...ACTION_WRITE_METHODS];
+/** The copilot's allowlist as the application defines it (web/lib/copilot/tools.ts). */
+export { AI_TOOL_NAMES } from "../../web/lib/copilot/tools";
 export const PROJECT_IDS = ["QP-2601", "QP-2602", "QP-2603", "QP-2604", "QP-2605", "QP-2606", "QP-2607", "QP-2608"];
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -75,6 +83,8 @@ export const WRITE_PARAMS: Record<string, string[]> = {
   importCsv: ["kind", "csvText"],
   recordSoftLaunchReview: ["payloadJson"],
   updateFieldworkStage: ["payloadJson"],
+  recordRecoveryAction: ["proposalJson", "approvalJson"],
+  updateRecoveryActionStatus: ["payloadJson"],
 };
 
 /** Calls a mutation as an MCP tool, the way an AI agent connected to the Gateway would. */
@@ -124,6 +134,13 @@ export function exampleArgs(method: string): string[] {
     case "importCsv": return [EXAMPLES.csvKind, EXAMPLES.csv];
     case "recordSoftLaunchReview": return [JSON.stringify(EXAMPLES.review)];
     case "updateFieldworkStage": return [JSON.stringify({ projectId: "QP-2607", fieldworkStage: "FULL_LAUNCH", effectiveAt: "2026-12-03T08:00:00Z" })];
+    // Well-formed arguments for the two recovery action mutations. The generic authorisation tests use them to
+    // show that the call is refused before anything is read; tests/integration/actions/ covers real proposals.
+    case "recordRecoveryAction": return [
+      JSON.stringify({ projectId: "QP-2602", actionType: "ESCALATE_DELIVERY_RISK", description: "Escalate the delivery risk." }),
+      JSON.stringify({ approvalId: "approval-id-for-refusal-tests", operatorId: "test-operator", expectedRevision: 0, storeGeneration: "gen_00000000-0000-0000-0000-000000000000", issuedAtMs: 1, expiresAtMs: 2, proposalSha256: "0".repeat(64) }),
+    ];
+    case "updateRecoveryActionStatus": return [JSON.stringify({ actionId: "RA-0001", status: "COMPLETED", expectedStatus: "OPEN" })];
     default: throw new Error(`unknown mutation ${method}`);
   }
 }

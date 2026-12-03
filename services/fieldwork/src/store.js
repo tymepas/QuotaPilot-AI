@@ -15,6 +15,15 @@
  *   operational  data/operational/fieldwork.json; real system clock
  * Unset means demo, and every response says which mode answered.
  *
+ * Store generation: every store document carries a random `storeGeneration`, the identity of
+ * this workspace instance. It is assigned when a store is created (reset tools) and on the first
+ * saved change of a store that has none, and it is replaced by the supported restore procedure
+ * (tools/rotate-generation.js). An approval is bound to the generation AND the revision, so a
+ * store that was reset or restored does not make an outstanding approval valid again merely
+ * because its revision matches. A document that has no generation yet (the committed seed, or a
+ * store written before generations existed) is identified by a value derived from the file it
+ * was read from; that value is never persisted.
+ *
  * Concurrency: writers take an exclusive lock file. A lock older than LOCK_STALE_MS is
  * treated as abandoned. Readers never lock: they see either the old or the new document.
  */
@@ -148,6 +157,33 @@ function validateStoreDocument(dataset) {
   return problems;
 }
 
+/** A new, random identity for a store instance. */
+function newGeneration() {
+  return `gen_${crypto.randomUUID()}`;
+}
+
+/**
+ * The identity of the store instance a document belongs to. A persisted generation is
+ * authoritative. A document without one is identified by the file it was read from (its
+ * creation time and size), so replacing that file by copying another over it changes the
+ * identity; an empty operational store that was never written has a fixed placeholder.
+ * @param {any} dataset
+ * @param {string|null} file the file the document was read from, or null when none exists
+ */
+function generationOf(dataset, file) {
+  if (dataset && typeof dataset.storeGeneration === 'string' && dataset.storeGeneration.trim() !== '') return dataset.storeGeneration;
+  let identity = 'no-file';
+  if (file) {
+    try {
+      const stat = fs.statSync(file);
+      identity = `${Math.round(stat.birthtimeMs)}:${stat.size}`;
+    } catch {
+      identity = 'unreadable';
+    }
+  }
+  return `legacy_${sha256(`${dataset && dataset.datasetId}|${identity}`).slice(0, 32)}`;
+}
+
 function readDocument(file) {
   let text;
   try {
@@ -172,12 +208,15 @@ function loadDataset() {
   const store = resolveStore();
   let dataset;
   let source;
+  let readFrom = null;
   if (fs.existsSync(store.file)) {
     dataset = readDocument(store.file);
     source = 'RUNTIME_STORE';
+    readFrom = store.file;
   } else if (store.seedFallback) {
     dataset = readDocument(SEED_FILE);
     source = 'SEED';
+    readFrom = SEED_FILE;
   } else if (store.mode === 'operational') {
     dataset = emptyDataset('quotapilot-operational');
     source = 'EMPTY';
@@ -195,7 +234,7 @@ function loadDataset() {
   if (problems.length > 0) {
     throw new ServiceError('DATA_INVALID', `The fieldwork dataset failed validation: ${problems.slice(0, 3).join('; ')}`);
   }
-  return { dataset, source, store };
+  return { dataset, source, store, generation: generationOf(dataset, readFrom) };
 }
 
 function sleepSync(ms) {
@@ -287,11 +326,14 @@ function commit(mutate, options = {}) {
   const lockFile = `${store.file}.lock`;
   acquireLock(lockFile);
   try {
-    const { dataset: current } = loadDataset();
+    const { dataset: current, generation } = loadDataset();
     const working = JSON.parse(JSON.stringify(current));
     const systemNowMs = options.systemNowMs ?? Date.now();
     const nowIso = new Date(systemNowMs).toISOString();
-    const outcome = mutate(working, { nowIso, store });
+    // The callback runs under the writer lock, on the document as it is stored at this moment.
+    // Whatever it checks against working.revision, generation or systemNowMs is therefore checked
+    // atomically with the save: no other writer can change the store in between.
+    const outcome = mutate(working, { nowIso, systemNowMs, generation, store });
 
     // Ordinary mutations cannot rewrite history: the existing trail is taken from the stored document.
     working.auditEvents = current.auditEvents.map((event) => ({ ...event }));
@@ -311,13 +353,16 @@ function commit(mutate, options = {}) {
     working.usedGrants = current.usedGrants.filter((g) => g.exp >= nowSeconds - 300);
     if (outcome.grant) working.usedGrants.push({ jti: outcome.grant.jti, exp: outcome.grant.exp });
     working.revision = current.revision + 1;
+    // The store instance keeps its identity across changes. A store that has none yet gets one
+    // with its first saved change; the derived identity of an unwritten store is never persisted.
+    working.storeGeneration = typeof current.storeGeneration === 'string' && current.storeGeneration.trim() !== '' ? current.storeGeneration : newGeneration();
 
     const problems = validateStoreDocument(working);
     if (problems.length > 0) {
       throw new ServiceError('CHANGE_REJECTED', `The change would leave the data inconsistent, so nothing was saved: ${problems.slice(0, 3).join('; ')}`);
     }
     writeAtomically(store.file, working, options.faults);
-    return { result: outcome.result, event, revision: working.revision };
+    return { result: outcome.result, event, revision: working.revision, generation: working.storeGeneration };
   } finally {
     fs.rmSync(lockFile, { force: true });
   }
@@ -338,8 +383,36 @@ function resetTestStore(dataset) {
   writeAtomically(store.file, dataset);
 }
 
+/**
+ * Gives the store of the current mode a new generation, under the writer lock, without
+ * changing its data, revision or audit trail. This is the last step of the supported restore
+ * procedure: every approval that was outstanding for the old generation is refused afterwards.
+ * @returns {{ previous: string, generation: string, revision: number }}
+ */
+function rotateGeneration() {
+  const store = resolveStore();
+  if (store.mode === 'test' && !isPermittedTestStore(store)) {
+    throw new ServiceError('STORE_NOT_PERMITTED', 'Test mode refuses to write to a store that is not a marked test store.');
+  }
+  if (!fs.existsSync(store.file)) throw new ServiceError('DATA_NOT_INITIALISED', 'There is no saved store file to give a new generation.');
+  const lockFile = `${store.file}.lock`;
+  acquireLock(lockFile);
+  try {
+    const { dataset: current, generation: previous } = loadDataset();
+    const working = JSON.parse(JSON.stringify(current));
+    working.storeGeneration = newGeneration();
+    const problems = validateStoreDocument(working);
+    if (problems.length > 0) throw new ServiceError('DATA_INVALID', `The store was not changed: ${problems.slice(0, 3).join('; ')}`);
+    writeAtomically(store.file, working);
+    return { previous, generation: working.storeGeneration, revision: working.revision };
+  } finally {
+    fs.rmSync(lockFile, { force: true });
+  }
+}
+
 module.exports = {
   ServiceError, DATA_DIR, SEED_FILE, TEST_MARKER, MODES, GENESIS_HASH,
   runtimeMode, resolveStore, storeFile, isPermittedTestStore, emptyDataset, canonicalJson, sha256, auditHash,
   auditChainProblems, validateStoreDocument, loadDataset, commit, resetTestStore, writeAtomically,
+  newGeneration, generationOf, rotateGeneration,
 };

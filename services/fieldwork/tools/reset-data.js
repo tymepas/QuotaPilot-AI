@@ -29,6 +29,8 @@ function main(argv) {
     return 1;
   }
   const dataset = buildSeed();
+  // A reset creates a new store instance: approvals given for the replaced one are refused afterwards.
+  dataset.storeGeneration = store.newGeneration();
   const summary = `${dataset.projects.length} projects, ${dataset.snapshots.length} snapshots`;
 
   if (location.kind === 'TEST_STORE') {

@@ -20,6 +20,16 @@ const rename = (name = 'Renamed', extra = {}) => (dataset) => {
   return { result: name, audit: auditRecord(), ...extra };
 };
 const seedText = () => `${JSON.stringify(freshSeed(), null, 2)}\n`;
+/**
+ * A reset writes the seed as a NEW store instance (Phase 3): exactly the seed, plus a fresh
+ * random store generation, so approvals given for the replaced store are refused afterwards.
+ */
+function expectSeedAsNewStoreInstance(file) {
+  const { storeGeneration, ...rest } = JSON.parse(fs.readFileSync(file, 'utf8'));
+  expect(storeGeneration).toMatch(/^gen_[0-9a-f-]{36}$/);
+  expect(`${JSON.stringify(rest, null, 2)}\n`).toBe(seedText());
+  return storeGeneration;
+}
 
 let h = null;
 const savedRunId = process.env.QUOTAPILOT_TEST_RUN_ID;
@@ -271,8 +281,12 @@ describe('commit', () => {
     expect(saved.projects[0].projectName).toBe('Renamed once');
     expect(saved.auditEvents).toEqual([outcome.event]);
     expect(saved.usedGrants).toEqual([]);
+    // The first saved change gives the store its generation (Phase 3); the commit reports the same one.
+    expect(saved.storeGeneration).toMatch(/^gen_[0-9a-f-]{36}$/);
+    expect(outcome.generation).toBe(saved.storeGeneration);
     // Everything else is exactly the seed.
-    expect({ ...saved, revision: 0, auditEvents: [], projects: saved.projects.slice(1) }).toEqual({ ...freshSeed(), projects: freshSeed().projects.slice(1) });
+    const { storeGeneration: _generation, ...rest } = saved;
+    expect({ ...rest, revision: 0, auditEvents: [], projects: saved.projects.slice(1) }).toEqual({ ...freshSeed(), projects: freshSeed().projects.slice(1) });
     // The previous document is kept beside the store, and no lock or temporary file is left behind.
     expect(fs.readFileSync(`${h.file}.bak`).equals(previousBytes)).toBe(true);
     expect(h.files()).toEqual([store.TEST_MARKER, 'fieldwork.json', 'fieldwork.json.bak']);
@@ -703,7 +717,7 @@ describe('tools/reset-data.js', () => {
     const out = quiet();
     const previous = fs.readFileSync(h.file);
     expect(resetMain(['--demo', '--confirm'])).toBe(0);
-    expect(fs.readFileSync(h.file, 'utf8')).toBe(seedText());
+    expectSeedAsNewStoreInstance(h.file);
     const backups = h.files().filter((name) => /^fieldwork\.backup-.+\.json$/.test(name));
     expect(backups).toHaveLength(1);
     expect(fs.readFileSync(path.join(h.dir, backups[0])).equals(previous)).toBe(true);
@@ -725,8 +739,13 @@ describe('tools/reset-data.js', () => {
     h = createHarness();
     quiet();
     store.commit(rename('Changed'));
+    const changedGeneration = h.stored().storeGeneration;
     expect(resetMain([])).toBe(0);
-    expect(fs.readFileSync(h.file, 'utf8')).toBe(seedText());
+    const first = expectSeedAsNewStoreInstance(h.file);
+    expect(first).not.toBe(changedGeneration);
+    // Every reset is a new instance, even of identical data.
+    expect(resetMain([])).toBe(0);
+    expect(expectSeedAsNewStoreInstance(h.file)).not.toBe(first);
   });
   it('labels a test store with the run ID when one is given, and refuses a malformed one', () => {
     h = createHarness();
