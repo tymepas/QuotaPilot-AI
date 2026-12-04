@@ -14,10 +14,11 @@ Current state: **Phases 0 and 1 complete and merged into `main`** (pull request 
 `main`** (pull request 2, merge commit `3fcfe52`); see `docs/PHASE2_ANALYTICS.md`. **Phase 3 (AI
 Fieldwork Copilot and human-approved internal recovery actions) is complete and merged into `main`**
 (pull request 3, merge commit `53f983c`, tree identical to the verified `5c9156e`); see
-`docs/PHASE3_AI_COPILOT.md`. It runs in mock mode: no model call has been made and live-model quality
-is unverified. **Phase 4 (hackathon readiness: refinement, demonstration, submission material) is
-complete on `feature/phase-4-hackathon-readiness` and proposed through pull request 4; not merged**;
-it adds no product scope. Paid model execution is still not authorised. See
+`docs/PHASE3_AI_COPILOT.md`. It runs in mock mode and live-model quality is unverified. **Phase 4
+(hackathon readiness) is complete and merged into `main`** (pull request 4, merge commit `1f08096`).
+One authorised live run (L01, `gpt-6.1-terra`) was made on 4 December 2026 and was **rejected by
+validation** (`SIMULATION_NOT_FOUND`); its fix is on `fix/live-simulation-reference`. Every further
+paid run needs a new, explicit approval. See "Live evaluation L01" in `docs/DEVELOPMENT_PROGRESS.md`. See
 `docs/HACKATHON_READINESS.md`. Check `docs/DEVELOPMENT_PROGRESS.md` before starting work, and update
 it when you finish.
 

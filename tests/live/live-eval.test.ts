@@ -66,6 +66,8 @@ describe("live-model evaluation (paid)", () => {
     const outcome = checks(r, Boolean(expectAbstention));
     results.push({
       id, question, status: r.status, validation: r.validation.status, problems: r.validation.problems.map((p) => p.code), failure: r.failure?.code ?? null,
+      // Where and why a draft was rejected (bounded). L01's first run recorded codes only, so its cause could not be confirmed.
+      problemDetails: r.validation.problems.slice(0, 20).map((p) => ({ code: p.code, where: p.where.slice(0, 80), message: p.message.slice(0, 300) })),
       tools: r.tools.map((t) => `${t.tool}:${t.status}`), usage: r.usage, limits: r.limits, durationMs: r.durationMs, checks: outcome,
     });
     for (const [name, ok] of Object.entries(outcome)) expect(ok, `${id}: ${name}`).toBe(true);

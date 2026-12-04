@@ -12,10 +12,12 @@
 
 import { Usage, type Model, type ModelRequest, type ModelResponse } from "@openai/agents";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { LIMITS, baseDraft, inProcessGateway, newBackend, type AnyJson, type BackendHarness } from "../support/copilot-harness";
+import { LIMITS, baseDraft, finalText, functionCall, inProcessGateway, investigate, newBackend, scriptedModel, type AnyJson, type BackendHarness } from "../support/copilot-harness";
 import { runInvestigation } from "../../web/lib/copilot/engine";
+import type { InvestigationSession } from "../../web/lib/copilot/guard";
+import { agentInstructions } from "../../web/lib/copilot/instructions";
 import { AI_TOOL_NAMES } from "../../web/lib/copilot/tools";
-import { draftSchema } from "../../web/lib/copilot/types";
+import { SIMULATION_REF_DESCRIPTION, draftSchema } from "../../web/lib/copilot/types";
 
 let h: BackendHarness;
 beforeEach(() => { h = newBackend(); });
@@ -179,5 +181,96 @@ describe("the live provider's HTTP behaviour, observed without a provider", () =
     const text = JSON.stringify(body);
     expect(text).not.toMatch(/placeholder-not-a-key|BEGIN [A-Z ]*PRIVATE KEY|OPENAI_API_KEY|GC_PROJECT_KEY/);
     expect(text).not.toContain(h.dir.replaceAll("\\", "\\\\"));
+  });
+});
+
+// The simulation-reference contract. The first live run (L01, 4 December 2026, gpt-6.1-terra) was
+// rejected with SIMULATION_NOT_FOUND twice: the validator matches simulationRef to the invocation
+// of a simulateRecoveryScenario call ("E6"), but neither the instructions nor the output type said so.
+describe("the simulation reference is stated to the model, and enforced as stated", () => {
+  /** Every description found under a property of a JSON Schema node (its own, or on a nullable anyOf branch). */
+  const descriptionsOf = (node: AnyJson): string[] => [node?.description, ...((node?.anyOf ?? []) as AnyJson[]).map((b) => b?.description)].filter((d): d is string => typeof d === "string");
+
+  it("the output type the provider receives describes both simulationRef fields as the invocation value", async () => {
+    let body: AnyJson = {};
+    const fakeFetch = (async (_input: RequestInfo | URL, init?: RequestInit) => {
+      body = JSON.parse(String(init?.body ?? "{}"));
+      return new Response(JSON.stringify({ error: { message: "simulated provider failure", type: "server_error", code: null } }), { status: 500, headers: { "content-type": "application/json" } });
+    }) as typeof fetch;
+    await runInvestigation({ scope: "project", projectId: "QP-2602", question: "Can this project recover without extending the deadline?" }, {
+      connect: async () => inProcessGateway(), config: { mode: "openai", model: "placeholder-model", apiKey: "placeholder-not-a-key" }, limits: LIMITS, providerFetch: fakeFetch,
+    });
+    const schema = body.text.format.schema as AnyJson;
+    const option = schema.properties.recoveryOptions.items.properties.simulationRef;
+    const action = schema.properties.proposedActions.items.properties.simulationRef;
+    expect(descriptionsOf(option)).toContain(SIMULATION_REF_DESCRIPTION);
+    expect(descriptionsOf(action).some((d) => d.startsWith(SIMULATION_REF_DESCRIPTION))).toBe(true);
+    // A description is not a size, pattern or composition keyword: the strict structural subset is unchanged.
+    expect(option.type).toBe("string");
+    expect(SIMULATION_REF_DESCRIPTION).toContain('"invocation"');
+    expect(SIMULATION_REF_DESCRIPTION).toMatch(/not an evidence ref such as "E6\.1"/i);
+  });
+
+  it("the instructions state the same rule", () => {
+    const text = agentInstructions(LIMITS);
+    expect(text).toContain('set simulationRef to the "invocation" value of the simulateRecoveryScenario result');
+    expect(text).toContain('not "E6.1"');
+  });
+
+  it("the tool result a model receives carries that invocation value", async () => {
+    const inputs: string[] = [];
+    let turn = 0;
+    const model: Model = {
+      async getResponse(request: ModelRequest): Promise<ModelResponse> {
+        inputs.push(JSON.stringify(request.input));
+        turn += 1;
+        const output = turn === 1
+          ? [functionCall("simulateRecoveryScenario", { scenarioJson: JSON.stringify({ projectId: "QP-2602", actions: [] }) })]
+          : [finalText(JSON.stringify(baseDraft({ abstained: true, abstainReason: "Captured for the contract check." })))];
+        return { usage: new Usage(), output };
+      },
+      async *getStreamedResponse(): AsyncIterable<never> { throw new Error("not used"); },
+    };
+    let session: InvestigationSession | null = null;
+    await runInvestigation({ scope: "project", projectId: "QP-2602", question: "What would the baseline achieve?" }, {
+      connect: async () => inProcessGateway(), config: { mode: "mock", model: null }, limits: LIMITS, model: (context) => { session = context.session; return model; },
+    });
+    const sim = (session as unknown as InvestigationSession).resultsOf("simulateRecoveryScenario")[0];
+    expect(sim.invocationId).toMatch(/^E\d+$/);
+    // The second request's input holds the tool output with exactly that value in its "invocation" field.
+    expect(inputs[1]).toContain(`\\"invocation\\":\\"${sim.invocationId}\\"`);
+  });
+
+  /** One simulation of the baseline, then a draft whose single option names the simulation with ref(...). */
+  const optionCitingSimulation = (ref: (invocationId: string, statusRef: string) => string) => scriptedModel([
+    () => [functionCall("simulateRecoveryScenario", { scenarioJson: JSON.stringify({ projectId: "QP-2602", actions: [] }) })],
+    (s) => {
+      const sim = s.resultsOf("simulateRecoveryScenario")[0];
+      const statusRef = s.evidence.find((e) => e.invocationId === sim.invocationId && e.metric === "outcome.status")!.ref;
+      const outcome = sim.data.outcome as AnyJson;
+      return [finalText(JSON.stringify(baseDraft({
+        findings: [{ title: "Simulation", statement: "The baseline was simulated.", basis: "PROJECTION", severity: "INFO", evidenceRefs: [statusRef], facts: [] }],
+        recoveryOptions: [{ title: "Continue at baseline pace", simulationRef: ref(sim.invocationId, statusRef), status: String(outcome.status), conditions: ((outcome.conditions ?? []) as AnyJson[]).map((c) => String(c.code)), recommendation: "NOT_RECOMMENDED", rationale: "The baseline leaves a shortfall." }],
+      })))];
+    },
+  ]);
+  const question = { scope: "project" as const, projectId: "QP-2602", question: "What would the baseline achieve?" };
+
+  it("following the rule (the invocation value) is accepted", async () => {
+    const { response } = await investigate(question, { model: optionCitingSimulation((invocationId) => invocationId) });
+    expect(response).toMatchObject({ status: "COMPLETED", validation: { status: "VALIDATED", problems: [] } });
+    expect(response.recoveryOptions).toHaveLength(1);
+  });
+
+  it.each([
+    ["an evidence ref of the simulation", (_id: string, statusRef: string) => statusRef],
+    ["a candidate ID", () => "BASELINE"],
+  ])("%s instead is rejected as SIMULATION_NOT_FOUND, and the message names the value given", async (_label, ref) => {
+    const { response } = await investigate(question, { model: optionCitingSimulation(ref) });
+    expect(response).toMatchObject({ status: "EVIDENCE_ONLY", failure: { code: "OUTPUT_REJECTED" }, validation: { status: "REJECTED" }, recoveryOptions: [], proposals: [] });
+    const problem = response.validation.problems.find((p) => p.code === "SIMULATION_NOT_FOUND");
+    expect(problem?.where).toBe("recoveryOptions[0]");
+    const given = ref("unused", response.evidence.find((e) => e.metric === "outcome.status")!.ref);
+    expect(problem?.message).toContain(given.slice(0, 12));
   });
 });

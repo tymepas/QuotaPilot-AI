@@ -1,8 +1,8 @@
 # Development progress
 
-Last updated: 4 December 2026 (Phases 1 to 3 merged into `main`, Phase 3 through pull request 3,
-merge commit `53f983c`; Phase 4 hackathon readiness in progress on
-`feature/phase-4-hackathon-readiness`).
+Last updated: 4 December 2026 (Phases 0 to 4 merged into `main`, Phase 4 through pull request 4,
+merge commit `1f08096`; one authorised live evaluation, L01, was rejected by validation; its fix is on
+`fix/live-simulation-reference`, not committed).
 
 States used here, each a separate fact:
 
@@ -25,7 +25,8 @@ Only claims with evidence are made. Where something was not done or not run, it 
 | 1: fieldwork intelligence and guarded write path | Implemented, Tested, **Accepted** (3 December 2026), Committed (`ca3d58b`, then the verified tree `60a2d0b`), Pushed, and **Merged into `main`** through pull request 1 (merge commit `07f1fcd`; the merged tree is identical to the verified `60a2d0b` tree). Not deployed |
 | 2: analytics and recovery engine | Implemented, Tested, **Accepted**, Committed (`43602d5`, then the targeted-review fix `752995d`), Pushed, and **Merged into `main`** on 4 December 2026 through pull request 2 (merge commit `3fcfe52`; the merged tree is identical to the verified `752995d` tree). Not deployed. See "Phase 2" below and [PHASE2_ANALYTICS.md](PHASE2_ANALYTICS.md) |
 | 3: AI Fieldwork Copilot and human-approved recovery actions | Implemented, Tested, **Accepted**, Committed (`5c9156e`), Pushed, and **Merged into `main`** on 4 December 2026 through pull request 3 (merge commit `53f983c`; the merged tree `c95cbff` is identical to the verified `5c9156e` tree). Not deployed. Mock mode only: no model call has been made and live-model quality is unverified. See "Phase 3" below and [PHASE3_AI_COPILOT.md](PHASE3_AI_COPILOT.md) |
-| 4: hackathon readiness | Implemented, Tested, **Accepted for local mock-mode hackathon readiness** (4 December 2026). This document is part of the Phase 4 commit on `feature/phase-4-hackathon-readiness` (branched from `main` at `53f983c`), proposed for `main` through pull request 4; the commit hash and the pull request's state are in Git and on GitHub, not here. **Not merged, not deployed.** Live-model readiness not established. See "Phase 4" below and [HACKATHON_READINESS.md](HACKATHON_READINESS.md) |
+| 4: hackathon readiness | Implemented, Tested, **Accepted for local mock-mode hackathon readiness** (4 December 2026), Committed (`bdd5953`), Pushed, and **Merged into `main`** on 4 December 2026 through pull request 4 (merge commit `1f08096`; the merged tree `2780538` is identical to the verified `bdd5953` tree). Not deployed. Live-model readiness not established: the one authorised live run (L01) was rejected by validation (see "Live evaluation L01" below). See "Phase 4" below and [HACKATHON_READINESS.md](HACKATHON_READINESS.md) |
+| Fix: live simulation reference | Implemented and Tested in the working tree on `fix/live-simulation-reference` (from `main` at `1f08096`). Not committed. See "Live evaluation L01" below |
 
 **Overall Phase 1 status: COMPLETE and accepted, with two stated limits.** `npm run verify` ends
 `VERIFY PASSED` (exit code 0) with every phase run: 1,006 unit tests, 81 integration tests against the
@@ -41,13 +42,54 @@ began; only documentation was edited afterwards. The limits are not test failure
    changes enabled, but the demo workspace is still at revision 0: no change has been saved there yet.
    The project never reads or handles the operator's access code.
 
-## Phase 4: hackathon readiness (branch `feature/phase-4-hackathon-readiness`)
+## Live evaluation L01 (4 December 2026) and the simulation-reference fix
+
+**The first live-model evidence of this project. Result: FAILED (rejected by validation; safe
+evidence-only fallback). Live-model readiness is not established.** Evidence (git-ignored, kept on
+this machine): `logs/evidence/live-L01-2026-12-04/` (`copilot-live-eval.json`, `live-eval-L01.log`).
+
+| | |
+|---|---|
+| Authorisation | The product owner authorised exactly one run: L01 (QP-2602, "Can this project recover without extending the deadline?"), `gpt-6.1-terra`, 5 turns, 12 tool calls, 8,000 output tokens per request, 90 s, 0 retries, allowance USD 2.00 (not an enforced limit). He confirmed an enforced spending limit on the OpenAI side before the run |
+| Execution | Once, from `main` at `1f08096`, in one PowerShell process whose temporary variables were removed in a `finally` block; isolated read-only test Gateway; harness exit code **1**; 43.6 s wall time. No retry, no other case |
+| Provider | Accepted the ten strict tool schemas and the strict structured output: three model turns completed, and the final output parsed into the draft type (validation ran) |
+| Tools | 6 of 12, all `OK`: `getRecoveryOptions`, `getDeliveryForecast`, `getQuotaIntelligence`, `getProjectDetails`, `simulateRecoveryScenario` ×2. No preview or mutation tool was requested or executed |
+| Usage | 3 model turns = 3 provider requests; 19,139 input, 1,565 output, 20,704 total tokens; investigation 30.6 s. Estimated cost at list price ≈ **$0.027** ($0.019 input + $0.008 output); prompt caching may lower it |
+| Outcome | `EVIDENCE_ONLY`, failure `OUTPUT_REJECTED`, validation `REJECTED` with `SIMULATION_NOT_FOUND` twice: both recovery options named a simulation reference that is not a simulation of the investigation. Nothing was recommended or proposed |
+| What it does not show | The passing checks in the evidence file (references, numbers, uncertainty) describe the application's evidence-only fallback, not the model's draft. The draft was discarded and the harness recorded only problem codes, so the model's recommendation quality, numerical grounding and handling of the hypothetical extension could **not** be assessed |
+| Cleanup | `.env` byte-identical (hash), effective `AI_MODE=mock`, no live confirmation stored, harness refuses without activation (exit 2), test Gateway stopped, demo workspace fingerprint unchanged (revision 0, no action, no audit event), working tree clean |
+
+**Cause.** `validate.ts` accepts a recovery option only if its `simulationRef` equals the invocation
+of a `simulateRecoveryScenario` call (`E6`); each tool result gives the model that value as
+`"invocation"`. But neither the instructions nor the output type the provider receives said what
+`simulationRef` must contain (the rule existed only as a code comment). The model therefore used
+another value, probably an evidence reference such as `E6.1`; the exact value was not recorded.
+
+**Fix (branch `fix/live-simulation-reference`, not committed; no paid call made):**
+
+| Change | Where | Test |
+|---|---|---|
+| The instructions state the rule: `simulationRef` is the `"invocation"` value of the simulation result (`"E6"`, not `"E6.1"`, a candidate ID or a title); null for an action that relies on no simulation | `web/lib/copilot/instructions.ts` | `copilot-live-readiness.test.ts` |
+| Both `simulationRef` fields of the provider-facing output type carry that description (`SIMULATION_REF_DESCRIPTION`). A description is not a size, pattern or composition keyword: the strict structural subset is unchanged | `web/lib/copilot/types.ts` | The captured HTTP request carries it (fails without the fix, checked) |
+| The live harness records each problem's location and message (bounded), so a rejection can be diagnosed without another paid run | `tests/live/live-eval.test.ts` | n/a (paid path) |
+| Contract tests: the tool result really carries the invocation value; an option naming it is accepted; an evidence ref or a candidate ID is rejected as `SIMULATION_NOT_FOUND` with the given value in the message | `copilot-live-readiness.test.ts` | 6 new tests |
+
+The validator is unchanged and still exact: the fix states the contract, it does not loosen it.
+Whether a model now follows it can only be shown by another live run, which needs a new approval.
+
+Verification of the fix (4 December 2026, this machine, not CI): `npm run verify` → **VERIFY PASSED**,
+exit code 0, every phase run, no skips, retries 0: unit **1,226** (+6), integration (real Gateway)
+**125**, Playwright **122**, total **1,473**; lint, type-check, build and secret scan passed; `npm
+audit` and `npm audit --omit=dev` 0 vulnerabilities; `git diff --check` clean; demo workspace
+unchanged; no paid model call. Only documentation was edited after the run started.
+
+## Phase 4: hackathon readiness (merged)
 
 **Status: Implemented, Tested, accepted by the product owner for local mock-mode hackathon readiness
-(4 December 2026), committed on `feature/phase-4-hackathon-readiness` and proposed through pull
-request 4; not merged, not deployed. Live-model validation: NOT DONE (no model call was made; the
-model `gpt-6.1-terra` and the limits are accepted as the preferred candidate, paid execution is not
-yet authorised).** The run-1 MCP connection failure's cause is unknown and not resolved. Started from
+(4 December 2026), committed (`bdd5953`) and merged into `main` through pull request 4 (merge commit
+`1f08096`); not deployed. When this record was written the commit was proposed and no model call had
+been made; the L01 live run above came after the merge.** The run-1 MCP connection failure's cause is
+unknown and not resolved. Started from
 `main` at `53f983c`, identical to `origin/main`, working tree clean. Reference:
 [HACKATHON_READINESS.md](HACKATHON_READINESS.md).
 

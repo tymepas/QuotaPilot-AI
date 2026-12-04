@@ -2,7 +2,9 @@
 
 Status on 4 December 2026: **implemented, tested and merged into `main`** through pull request 3
 (implementation commit `5c9156e`, merge commit `53f983c`; the merged tree `c95cbff` is identical to
-the verified implementation tree). **Not deployed.** No paid model call has been made: every result
+the verified implementation tree). **Not deployed.** (After Phase 4, one authorised live run, L01, was
+rejected by validation; see "Live evaluation L01" in [DEVELOPMENT_PROGRESS.md](DEVELOPMENT_PROGRESS.md).
+This document is otherwise kept as written for Phase 3.) No paid model call had been made: every result
 below comes from mock mode. **Live-model quality is unverified** until the product owner approves
 and runs a live evaluation (section 15; the Phase 4 revision of the smoke-test proposal is in
 [HACKATHON_READINESS.md](HACKATHON_READINESS.md), section 3).

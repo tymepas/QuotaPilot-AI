@@ -448,6 +448,7 @@ survey or sample platforms (data enters by form or CSV only), real (non-syntheti
 externally anchored audit log, executing any recovery action outside this product (Phase 3 records
 an operator-approved INTERNAL follow-up only: it sends nothing and changes no fieldwork figure; see
 [PHASE3_AI_COPILOT.md](PHASE3_AI_COPILOT.md)), a live model run (the OpenAI path exists, but
-`AI_MODE=mock` is the default and no model call has been made), recording an external decision
+`AI_MODE=mock` is the default; one authorised live evaluation was rejected by validation, so live
+behaviour is not validated), recording an external decision
 against an action, deployment. See
 [DEVELOPMENT_PROGRESS.md](DEVELOPMENT_PROGRESS.md).
