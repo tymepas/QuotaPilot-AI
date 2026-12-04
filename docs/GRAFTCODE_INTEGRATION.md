@@ -359,6 +359,13 @@ calculation engine are identical. The discovery and call traces are captured fro
 - Gateway 1.5.2, Linux/macOS/Docker hosting.
 - Behaviour without a project key (GraftCode's rules say the registry ID then changes on every start).
 - An MCP client driven by an AI model. No model call was made in Phase 0 or Phase 1.
+- **Gateway startup without internet access** (checked 4 December 2026, Phase 4). At start the
+  Gateway logs "[5/5] Sending your module definition", and while an isolated read-only test instance
+  started, `gg.exe` opened HTTPS connections to `grft.dev` (150.171.109.131) and to 20.215.168.230.
+  It ignored `HTTPS_PROXY`/`HTTP_PROXY` set in its environment, so an offline start could not be
+  simulated without changing system network settings, which was not done. While running, the demo
+  Gateway held only loopback connections. Practical rule: start it while online and do not restart it
+  where the network is unreliable. See [HACKATHON_READINESS.md](HACKATHON_READINESS.md), section 4.
 
 ## The registry identifier (checked 3 December 2026)
 
@@ -403,6 +410,14 @@ Before making the repository public: confirm with GraftCode that the identifier 
 or publish from a separate GraftCode project used only for the public repository. Bump the backend
 package version whenever the contract changes so the unpinned entry cannot drift silently; this is
 why the package moved from 0.2.0 to 0.2.1 when the published method documentation changed.
+
+**Re-checked on 4 December 2026 (Phase 4).** With an empty npm configuration (no credentials), `npm
+view @graft/npm-quotapilot-fieldwork versions` against the registry in `.npmrc` lists all seven
+published versions (0.1.0 to 0.4.0). The installed package (licence ISC) contains the generated client
+only: method definitions and descriptions, no key, host or credential. The conclusion stands: the
+identifier is not a secret, but it makes the contract downloadable by anyone, and **GraftCode's
+confirmation is still needed before the repository is made public**, together with permission to
+redistribute `docs/vendor/graftcode-rules/`. The repository remains private.
 
 ## Network exposure of the Gateway (checked 3 December 2026)
 

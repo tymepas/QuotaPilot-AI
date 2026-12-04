@@ -183,13 +183,17 @@ function SimulationResult({ sim }: { sim: Simulation }) {
           </section>
         </div>
 
-        <details className="rounded-lg border border-slate-200 p-3 text-sm" data-testid="sim-assumptions">
-          <summary className="cursor-pointer font-semibold text-slate-900">Assumptions, uncertainties and evidence</summary>
-          <h4 className="mt-2 text-xs font-semibold uppercase text-slate-500">Assumptions</h4>
-          <ul className="list-disc pl-5 text-slate-700">{sim.assumptions.map((x) => <li key={x}>{x}</li>)}</ul>
-          <h4 className="mt-2 text-xs font-semibold uppercase text-slate-500">Uncertainties</h4>
-          {sim.uncertainties.length === 0 ? <p className="text-slate-600">None stated.</p> : <ul data-testid="uncertainties" className="list-disc pl-5 text-slate-700">{sim.uncertainties.map((u) => <li key={u.message} data-code={u.code}>{u.message}</li>)}</ul>}
-          <h4 className="mt-2 text-xs font-semibold uppercase text-slate-500">Evidence</h4>
+        {/* Material uncertainties are never collapsed: they qualify every figure above. */}
+        <section aria-label="Uncertainties" className={`rounded-lg border p-3 text-sm ${sim.uncertainties.length > 0 ? "border-amber-200 bg-amber-50" : "border-slate-200"}`}>
+          <h3 className="text-sm font-semibold text-slate-900">Uncertainties{sim.uncertainties.length > 0 ? ` (${sim.uncertainties.length})` : ""}</h3>
+          {sim.uncertainties.length === 0 ? <p className="mt-1 text-slate-600">None stated.</p> : <ul data-testid="uncertainties" className="mt-1 list-disc pl-5 text-amber-950">{sim.uncertainties.map((u) => <li key={u.message} data-code={u.code}>{u.message}</li>)}</ul>}
+        </section>
+        <section aria-label="Assumptions" data-testid="sim-assumptions" className="rounded-lg border border-slate-200 p-3 text-sm">
+          <h3 className="text-sm font-semibold text-slate-900">Assumptions this result rests on</h3>
+          <ul className="mt-1 list-disc pl-5 text-slate-700">{sim.assumptions.map((x) => <li key={x}>{x}</li>)}</ul>
+        </section>
+        <details className="rounded-lg border border-slate-200 p-3 text-sm" data-testid="sim-evidence">
+          <summary className="cursor-pointer font-semibold text-slate-900">Evidence and versions</summary>
           <p className="text-slate-700">Latest snapshot {sim.evidence.latestSnapshotId ?? UNKNOWN} ({formatDateTime(sim.evidence.latestSnapshotAt)}); pace {formatPace(sim.evidence.observedPerDay)} from {sim.evidence.paceFromSnapshotId ?? UNKNOWN} to {sim.evidence.paceToSnapshotId ?? UNKNOWN}; required {formatPace(sim.evidence.requiredPerDay)}; commitments {sim.evidence.commitmentIds.join(", ") || "none"}; quota observations {sim.evidence.quotaObservationIds.join(", ") || "none"}. Rules {sim.context.rulesVersion}, analytics {sim.context.analyticsVersion}, revision {sim.context.revision}.</p>
         </details>
       </div>

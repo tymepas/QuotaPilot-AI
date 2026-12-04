@@ -14,8 +14,9 @@ import { defineConfig, devices } from "@playwright/test";
 //   mobile        Pixel 7 viewport: responsive checks
 //   gateway-down  a second app instance on :3101 pointed at a closed port, for the failure state
 // Phase "writes" (only behind the verified network gate; Gateway with changes ON)
+//   demo-rehearsal   the hackathon demonstration, scene by scene, recording nothing (runs first)
 //   copilot-actions  investigation, review, reject, confirm, track and update an internal recovery
-//                    action; tampered, expired and stale approvals (runs first)
+//                    action; tampered, expired and stale approvals (runs after the rehearsal)
 //   changes       registration, snapshot, CSV import, soft launch decision, stage change
 // Phase "persistence" (Gateway restarted on the same store)
 //   persistence   what was saved is still shown
@@ -52,8 +53,11 @@ export default defineConfig({
     { name: "mobile", testMatch: /mobile\.spec\.ts/, use: { ...devices["Pixel 7"], channel: "msedge" } },
     { name: "gateway-down", testMatch: /gateway-down\.spec\.ts/, use: { ...desktop, baseURL: `http://127.0.0.1:${DOWN_PORT}` } },
     // These two change or depend on saved data, so each runs its tests in order, in one worker.
-    // Phase 3: recording operator-approved recovery actions. First in the writes phase, on the freshly reset store.
-    { name: "copilot-actions", testMatch: /copilot-actions\.spec\.ts/, use: desktop, fullyParallel: false },
+    // Phase 4: the demonstration rehearsal. First in the writes phase, on the freshly reset store (the seed's figures,
+    // as in the demo workspace); it records nothing, so copilot-actions still starts from an unchanged store.
+    { name: "demo-rehearsal", testMatch: /demo-rehearsal\.spec\.ts/, use: desktop, fullyParallel: false },
+    // Phase 3: recording operator-approved recovery actions, after the rehearsal, on the still unchanged store.
+    { name: "copilot-actions", testMatch: /copilot-actions\.spec\.ts/, use: desktop, fullyParallel: false, dependencies: ["demo-rehearsal"] },
     // "changes" waits for "copilot-actions": both write to the one test store and must not overlap.
     { name: "changes", testMatch: /[\\/]changes\.spec\.ts/, use: desktop, fullyParallel: false, dependencies: ["copilot-actions"] },
     { name: "persistence", testMatch: /persistence\.spec\.ts/, use: desktop, fullyParallel: false },

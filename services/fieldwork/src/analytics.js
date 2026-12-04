@@ -1478,7 +1478,7 @@ function buildPortfolioIntelligence(dataset, nowMs, filters) {
       freshness: Object.fromEntries(['FRESH', 'OVERDUE', 'STALE', 'NO_DATA'].map((s) => [s, active.filter((r) => r.freshnessStatus === s).length])),
       riskDistribution: RISK_LEVELS.map((level) => ({ level, label: RISK_LABELS[level], count: inScope.filter((e) => e.row.riskLevel === level).length })),
       notes: {
-        totals: 'Totals add each active project\'s LATEST cumulative observation; projects whose figure is unknown are left out and counted in projectsReporting.',
+        totals: 'Totals add each active project\'s LATEST cumulative observation; a project whose figure is unknown is left out of that total, never counted as zero, and each figure says how many projects reported it.',
         staleIncluded: 'Stale projects are included at their last known figures.',
         timezones: 'No cross-project daily totals are produced: projects observe in different time zones and at different times.',
       },

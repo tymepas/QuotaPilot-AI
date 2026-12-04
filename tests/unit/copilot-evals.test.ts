@@ -248,7 +248,8 @@ describe("grounded behaviour (deterministic mock, real backend figures)", () => 
       ...grounded(run),
       bothConditions: JSON.stringify(option?.conditions.map((c) => c.code)) === JSON.stringify(["CLIENT_APPROVAL", "BUDGET_CONFIRMATION"]),
       conditionalNotUnconditional: option?.recommendation === "RECOMMEND_CONDITIONAL",
-      bothInSummary: /CLIENT_APPROVAL and BUDGET_CONFIRMATION/.test(run.response.summary),
+      // Phase 4: the summary names the conditions in plain words (the codes stay on the option card), and says they are outstanding.
+      bothInSummary: /\(FEASIBLE_IF_APPROVED\): it needs client approval and budget confirmation, which have not been given/.test(run.response.summary),
       listedAsOutstanding: run.response.outstandingConditions.filter((c) => c.optionId === option?.id).length === 2,
       approvalsAreNotGiven: Boolean(option?.approvals.some((a) => a.kind === "CLIENT") && option?.approvals.some((a) => a.kind === "COMMERCIAL")),
       extensionIsHypothetical: option?.deadline.hypotheticalExtension === true && /hypothetical/.test(option.rationale),

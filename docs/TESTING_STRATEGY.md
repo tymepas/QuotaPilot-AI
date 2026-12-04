@@ -38,6 +38,18 @@ is not repeated here. See "What is and is not covered on this machine today".
 
 Phase 2 added: unit tests for the analytics, the recovery engine and the time-zone rules (the rules are compared with full ICU data); the backend-to-web contract test parses every analytical output and every candidate simulation; integration tests (`tests/integration/analytics.test.ts`, and a writes-phase test in `writes/changes.test.ts`) prove Graft == MCP == engine for every project and that analysis and simulation change nothing, consume no grant and append no audit event; Playwright specs `analytics.spec.ts` and `recovery.spec.ts` check the backend's values in the views and drive the simulator form; the mobile and Gateway-down specs cover the new pages.
 
+Phase 4 added (see [HACKATHON_READINESS.md](HACKATHON_READINESS.md), sections 2 and 9):
+
+- **Unit.** `tests/unit/copilot-live-readiness.test.ts`: the live provider (the SDK's Responses model
+  and the OpenAI client) driven over a fake HTTP transport; a failed request (HTTP 500, 429, 503) is
+  sent exactly once, and the exact request body is checked, with nothing reaching OpenAI.
+  `services/fieldwork/tests/recovery.test.js`: the distinct-respondent assumption is stated for
+  capacity from more than one vendor, and only then. Evaluation E11 checks the plain-language summary.
+- **End to end.** `tests/e2e/demo-rehearsal.spec.ts` (Playwright project `demo-rehearsal`, first in
+  the writes phase, on the freshly reset store): the demonstration script scene by scene, compared with
+  the backend, recording nothing; screenshots `demo-01` to `demo-08`. `copilot-actions` now depends on
+  it, so it still starts from an unchanged store.
+
 Phase 3 added (details and counts in [PHASE3_AI_COPILOT.md](PHASE3_AI_COPILOT.md), sections 14 and 16):
 
 - **Unit.** `services/fieldwork/tests/actions.test.js`: store generation, the proposal preview, and

@@ -9,9 +9,14 @@ function evidenceLine(evidence: unknown): string | null {
   if (!evidence || typeof evidence !== "object") return null;
   const e = evidence as Record<string, unknown>;
   if (e.observed === undefined || e.observed === null) return null;
-  const unit = typeof e.unit === "string" ? ` ${e.unit}` : "";
-  const threshold = e.threshold === undefined || e.threshold === null ? "" : ` · threshold ${String(e.threshold)}${unit}`;
-  return `Observed ${String(e.observed)}${unit}${threshold}`;
+  // Formatting only: the backend's values are shown as they are. A percentage gets a "%" sign; a
+  // descriptive unit ("ratio of projected shortfall to target sample") is named once, after both values.
+  const unit = typeof e.unit === "string" ? e.unit.trim() : "";
+  const percentage = /^percentage\b/.test(unit);
+  const descriptive = / of /.test(unit);
+  const value = (v: unknown) => `${String(v)}${percentage ? "%" : unit && !descriptive ? ` ${unit}` : ""}`;
+  const threshold = e.threshold === undefined || e.threshold === null ? "" : ` · threshold ${value(e.threshold)}`;
+  return `Observed ${value(e.observed)}${threshold}${descriptive ? ` (${unit})` : ""}`;
 }
 
 /** The rule-based priority queue. Deterministic findings, not AI-generated analysis. */

@@ -160,6 +160,28 @@ describe('quota cells and overlapping capacity', () => {
   });
 });
 
+describe('capacity from different vendors (Phase 4)', () => {
+  const DISTINCT = /added together on the assumption that their completes are distinct respondents; the recorded data does not establish respondent uniqueness across vendors/;
+
+  it('states the distinct-respondent assumption whenever counted capacity comes from more than one vendor', () => {
+    const r = sim({ projectId: 'QP-2602', actions: [commitmentOf('CM-2602-01'), commitmentOf('CM-2602-02')] });
+    expect(new Set(r.contributions.filter((c) => c.counted > 0).map((c) => c.vendorId)).size).toBe(2);
+    const stated = r.assumptions.filter((a) => DISTINCT.test(a));
+    expect(stated).toHaveLength(1);
+    for (const name of new Set(r.contributions.map((c) => c.vendorName))) expect(stated[0]).toContain(name);
+  });
+
+  it('does not state it for one vendor or for no added capacity, and it is an assumption, not an uncertainty code', () => {
+    const one = sim({ projectId: 'QP-2602', actions: [commitmentOf('CM-2602-01')] });
+    const none = sim({ projectId: 'QP-2602', actions: [] });
+    expect(one.assumptions.some((a) => DISTINCT.test(a))).toBe(false);
+    expect(none.assumptions.some((a) => DISTINCT.test(a))).toBe(false);
+    // Stating it adds no uncertainty code, so outcomes, conditions and copilot stances are unchanged by it.
+    const two = sim({ projectId: 'QP-2602', actions: [commitmentOf('CM-2602-01'), commitmentOf('CM-2602-02')] });
+    expect(two.uncertainties.some((u) => DISTINCT.test(u.message))).toBe(false);
+  });
+});
+
 describe('cost and budget', () => {
   it('costs valid completes at a valid-complete CPI, and converts a gross-complete CPI only through the stated rejection rate', () => {
     const r = sim({ projectId: 'QP-2602', actions: [commitmentOf('CM-2602-01'), commitmentOf('CM-2602-02')] });

@@ -74,7 +74,7 @@ export function Sidebar() {
       <div className="px-1"><Brand /></div>
       <NavList />
       <p className="mt-auto px-3 text-[11px] leading-relaxed text-slate-400">
-        Phase 3 · synthetic data. QuotaPilot monitors surveys that are already in fieldwork; it does not create or launch surveys, and its copilot sends and changes nothing.
+        Synthetic data only. QuotaPilot monitors surveys that are already in fieldwork; it does not create or launch surveys, and its copilot sends and changes nothing.
       </p>
     </aside>
   );

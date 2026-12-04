@@ -12,6 +12,7 @@
 
 import { Agent, MaxTurnsExceededError, ModelBehaviorError, OpenAIProvider, Runner, Usage, setTracingDisabled, tool, type Model, type ModelRequest, type ModelResponse } from "@openai/agents";
 import crypto from "node:crypto";
+import OpenAI from "openai";
 import { z } from "zod";
 import { resolveAiConfig, investigationLimits, type AiConfig } from "./config";
 import { buildDrafts } from "./drafts";
@@ -52,6 +53,19 @@ export interface EngineOptions {
   onSession?: (session: InvestigationSession) => void;
   investigationId?: string;
   now?: () => number;
+  /** Tests only: the HTTP transport of the live provider, so its requests can be observed without reaching OpenAI. */
+  providerFetch?: typeof fetch;
+}
+
+/**
+ * The live model provider. The OpenAI client is built here rather than by the SDK so that
+ * two of its defaults are explicit: it makes NO automatic retry (the client's default is two
+ * retries of a failed request, so one model turn could otherwise be up to three paid HTTP
+ * requests), and one request may not outlive the investigation's deadline.
+ */
+export function createLiveProvider(apiKey: string, limits: InvestigationLimits, fetchImpl?: typeof fetch): OpenAIProvider {
+  const client = new OpenAI({ apiKey, maxRetries: 0, timeout: limits.deadlineMs, ...(fetchImpl ? { fetch: fetchImpl } : {}) });
+  return new OpenAIProvider({ openAIClient: client });
 }
 
 export const newInvestigationId = (): string => `inv_${crypto.randomBytes(12).toString("base64url")}`;
@@ -192,7 +206,7 @@ export async function runInvestigation(input: InvestigationRequest, options: Eng
     }));
 
     const substitute = options.model ? options.model({ session, request: input, intent }) : config.mode === "mock" ? new DeterministicModel(session, input, intent) : null;
-    if (config.mode === "openai" && !substitute) provider = new OpenAIProvider({ apiKey: config.apiKey });
+    if (config.mode === "openai" && !substitute) provider = createLiveProvider(config.apiKey, limits, options.providerFetch);
     const agent = new Agent({
       name: AGENT_NAME,
       instructions: agentInstructions(limits),

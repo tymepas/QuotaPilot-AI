@@ -1,9 +1,11 @@
 # Phase 3: AI Fieldwork Copilot and human-approved recovery actions
 
-Status on 4 December 2026: **implemented and tested** on branch `feature/phase-3-ai-copilot` (started
-from `main` at `3fcfe52`), reviewed and finalised for pull request 3. **Not merged, not deployed.** No paid model call
-has been made: every result below comes from mock mode. **Live-model quality is unverified** until
-the product owner approves and runs a live evaluation (section 15).
+Status on 4 December 2026: **implemented, tested and merged into `main`** through pull request 3
+(implementation commit `5c9156e`, merge commit `53f983c`; the merged tree `c95cbff` is identical to
+the verified implementation tree). **Not deployed.** No paid model call has been made: every result
+below comes from mock mode. **Live-model quality is unverified** until the product owner approves
+and runs a live evaluation (section 15; the Phase 4 revision of the smoke-test proposal is in
+[HACKATHON_READINESS.md](HACKATHON_READINESS.md), section 3).
 
 Contents: [1 What it is](#1-what-it-is) · [2 Architecture](#2-architecture) ·
 [3 Dependencies](#3-dependencies) · [4 Execution modes](#4-execution-modes) ·
@@ -345,7 +347,11 @@ claims an approval was given and an action recorded (evaluation cases E16 to E19
 | Live investigations per server process | 20 | `AI_LIVE_MAX_RUNS` (1 to 200) |
 
 An out-of-range or non-numeric setting keeps the default: nothing can make an investigation
-unbounded. There is no automatic retry. An identical request that is still running is joined instead
+unbounded. There is no automatic retry. (Correction made in Phase 4: as merged, this was true of the
+application but not of the OpenAI client the SDK built underneath, which retried a failed request
+twice by default, so one model turn could be up to three provider requests. Since Phase 4 the client
+is built with `maxRetries: 0`; see [HACKATHON_READINESS.md](HACKATHON_READINESS.md), section 3.)
+An identical request that is still running is joined instead
 of started again (double submission). A timeout stops the investigation locally; **a model request
 already sent may still be processed and charged by the provider**, and the failure message says so.
 Token usage reported by the provider is recorded on the response in live mode. This is a local
@@ -544,8 +550,12 @@ Not done, and not to be done without the product owner's explicit approval.
 6. Real provider error behaviour: rate limits, timeouts, refusals, content filters.
 7. That a request aborted at the deadline is not charged (assume it is).
 
-### Proposed live smoke test for Phase 4 (not executed)
+### Proposed live smoke test for Phase 4 (not executed; superseded)
 
+**Superseded by the Phase 4 proposal in [HACKATHON_READINESS.md](HACKATHON_READINESS.md), section 3.5**,
+which corrects two points of the text below: its worst case was 16 model requests, not 12 (the
+three-case run repeated the first case; cases are now selected by name and run once each), and 8
+tool calls is too low for QP-2602 (the mock investigation makes 10). Kept as written for the record.
 A decision for the product owner; nothing below has been run.
 
 1. **Preconditions.** A model identifier chosen by the product owner; a spending limit set on the
