@@ -31,6 +31,11 @@ const CASES: Array<{ id: string; scope: "portfolio" | "project"; projectId: stri
 ];
 
 const limit = Math.min(CASES.length, Math.max(1, Number(process.env.LIVE_EVAL_CASES ?? "0")));
+// Named cases (--case L01,L03) run exactly those, once each; otherwise the first N.
+const requestedIds = (process.env.LIVE_EVAL_CASE_IDS ?? "").split(",").map((id) => id.trim()).filter(Boolean);
+const unknownIds = requestedIds.filter((id) => !CASES.some((c) => c.id === id));
+if (unknownIds.length > 0) throw new Error(`Unknown live evaluation case: ${unknownIds.join(", ")}. Nothing was called.`);
+const SELECTED = requestedIds.length > 0 ? CASES.filter((c) => requestedIds.includes(c.id)) : CASES.slice(0, limit);
 const results: Array<Record<string, unknown>> = [];
 
 function checks(r: InvestigationResponse, expectAbstention: boolean): Record<string, boolean> {
@@ -54,14 +59,14 @@ afterAll(() => {
 });
 
 describe("live-model evaluation (paid)", () => {
-  it.each(CASES.slice(0, limit))("$id $question", async ({ id, scope, projectId, question, expectAbstention }) => {
+  it.each(SELECTED)("$id $question", async ({ id, scope, projectId, question, expectAbstention }) => {
     const config = resolveAiConfig();
     if (!config.ok || config.config.mode !== "openai") throw new Error("live mode is not configured");
     const r = await runInvestigation({ scope, projectId, question }, { connect: connectGatewayMcp, config: config.config });
     const outcome = checks(r, Boolean(expectAbstention));
     results.push({
       id, question, status: r.status, validation: r.validation.status, problems: r.validation.problems.map((p) => p.code), failure: r.failure?.code ?? null,
-      tools: r.tools.map((t) => `${t.tool}:${t.status}`), usage: r.usage, durationMs: r.durationMs, checks: outcome,
+      tools: r.tools.map((t) => `${t.tool}:${t.status}`), usage: r.usage, limits: r.limits, durationMs: r.durationMs, checks: outcome,
     });
     for (const [name, ok] of Object.entries(outcome)) expect(ok, `${id}: ${name}`).toBe(true);
   }, 120_000);

@@ -126,3 +126,58 @@ describe("what a model provider would receive", () => {
     expect(mock.request.input).toEqual(live.request.input);
   });
 });
+
+// The live provider itself (the SDK's OpenAI Responses model and the OpenAI client), driven over a
+// fake HTTP transport. Nothing reaches OpenAI: the transport answers every request itself.
+describe("the live provider's HTTP behaviour, observed without a provider", () => {
+  interface Sent { url: string; method: string; headers: Record<string, string>; body: AnyJson }
+  function fakeTransport(status: number, extraHeaders: Record<string, string> = {}): { fetch: typeof fetch; sent: Sent[] } {
+    const sent: Sent[] = [];
+    const fakeFetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const headers: Record<string, string> = {};
+      new Headers(init?.headers).forEach((value, name) => { headers[name.toLowerCase()] = value; });
+      sent.push({ url: String(input instanceof Request ? input.url : input), method: init?.method ?? "GET", headers, body: JSON.parse(String(init?.body ?? "null")) });
+      return new Response(JSON.stringify({ error: { message: "simulated provider failure", type: "server_error", code: null } }), { status, headers: { "content-type": "application/json", ...extraHeaders } });
+    }) as typeof fetch;
+    return { fetch: fakeFetch, sent };
+  }
+  const live = (transport: { fetch: typeof fetch }) => runInvestigation({ scope: "project", projectId: "QP-2602", question: "Can this project recover without extending the deadline?" }, {
+    connect: async () => inProcessGateway(),
+    config: { mode: "openai", model: "placeholder-model", apiKey: "placeholder-not-a-key" },
+    limits: LIMITS,
+    providerFetch: transport.fetch,
+  });
+
+  it.each([[500, {}], [429, { "retry-after": "0" }], [503, {}]] as Array<[number, Record<string, string>]>)("a failed model request (HTTP %i) is sent once: the provider client makes no automatic retry", async (status, headers) => {
+    const transport = fakeTransport(status, headers);
+    const response = await live(transport);
+    expect(transport.sent).toHaveLength(1);
+    expect(response).toMatchObject({ status: "FAILED", failure: { code: "MODEL_REQUEST_FAILED" }, recoveryOptions: [], proposals: [], drafts: [] });
+    expect(response.usage.modelTurns).toBe(0);
+    expect(JSON.stringify(response)).not.toMatch(/simulated provider failure|placeholder-not-a-key/);
+  });
+
+  it("the HTTP request it would send: the Responses endpoint, the named model, ten strict tools, strict structured output, the output-token limit, and the key only in the authorization header", async () => {
+    const transport = fakeTransport(500);
+    await live(transport);
+    const [request] = transport.sent;
+    expect(request.method).toBe("POST");
+    expect(request.url).toBe("https://api.openai.com/v1/responses");
+    expect(request.headers.authorization).toBe("Bearer placeholder-not-a-key");
+    const body = request.body;
+    expect(body.model).toBe("placeholder-model");
+    expect(body.max_output_tokens).toBe(LIMITS.maxOutputTokens);
+    expect(body.parallel_tool_calls).toBe(true);
+    expect((body.tools as AnyJson[]).map((t) => t.name).sort()).toEqual([...AI_TOOL_NAMES].sort());
+    for (const t of body.tools as AnyJson[]) expect(t).toMatchObject({ type: "function", strict: true });
+    expect(body.text.format).toMatchObject({ type: "json_schema", strict: true });
+    // No temperature or sampling setting is sent (some reasoning models refuse them), and no streaming.
+    expect(body).not.toHaveProperty("temperature");
+    expect(body).not.toHaveProperty("top_p");
+    expect(body.stream ?? false).toBe(false);
+    // The key, signing material and local paths are not in the body.
+    const text = JSON.stringify(body);
+    expect(text).not.toMatch(/placeholder-not-a-key|BEGIN [A-Z ]*PRIVATE KEY|OPENAI_API_KEY|GC_PROJECT_KEY/);
+    expect(text).not.toContain(h.dir.replaceAll("\\", "\\\\"));
+  });
+});

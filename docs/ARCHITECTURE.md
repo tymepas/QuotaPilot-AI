@@ -419,6 +419,28 @@ Detailed in [PHASE3_AI_COPILOT.md](PHASE3_AI_COPILOT.md). In terms of the bounda
 - **Web server state.** Investigations are held in the web server's memory (bounded, not persisted);
   recorded actions are in the fieldwork store.
 
+## The three paths, in one view (Phase 4 summary for reviewers)
+
+```
+Application reads and previews:
+  Browser → Next.js server (127.0.0.1) → generated Graft client (ws://127.0.0.1:80/ws) → GraftCode Gateway → FieldworkService
+
+AI investigations (read-only):
+  Browser → Next.js server → OpenAI Agents SDK runner (mock model by default) → invocation guard (10 of 32 tools)
+          → native GraftCode MCP (http://127.0.0.1:81/mcp) → FieldworkService → deterministic analytics and recovery engine
+
+Approved changes:
+  Operator confirmation (session, same origin, CSRF, review token) → Next.js server → Ed25519 grant (+ approval for recovery actions)
+          → generated Graft client → FieldworkOperations → backend validation under the writer lock → record + audit event, one atomic save
+```
+
+GraftCode is central because both client surfaces come from the same two backend classes: the
+dashboard uses the generated typed client, the AI uses the native MCP tools, and no REST business
+endpoint exists between them (`/api/health` is a connectivity probe). Numbers are calculated only in
+the backend; the AI reads them and the simulator's results and is validated against them; it holds no
+credential and has no tool that changes data; changes go through the operator path only. Phase 4
+added no component: see [HACKATHON_READINESS.md](HACKATHON_READINESS.md).
+
 ## Not built yet
 
 A database, user accounts and roles, authentication or TLS on the Gateway itself, connectors to

@@ -12,11 +12,14 @@ Current state: **Phases 0 and 1 complete and merged into `main`** (pull request 
 `07f1fcd`), with the write path gated behind verified network isolation and operator access (see
 "Security rules"). **Phase 2 (analytics and read-only recovery simulation) is complete and merged into
 `main`** (pull request 2, merge commit `3fcfe52`); see `docs/PHASE2_ANALYTICS.md`. **Phase 3 (AI
-Fieldwork Copilot and human-approved internal recovery actions) is implemented and tested on
-`feature/phase-3-ai-copilot` and proposed through pull request 3; not merged**; see `docs/PHASE3_AI_COPILOT.md`.
-It runs in mock mode: no model call has been made and live-model quality is unverified. Phase 4 is
-planned and not started: do not begin it unless the product owner asks. Check
-`docs/DEVELOPMENT_PROGRESS.md` before starting work, and update it when you finish.
+Fieldwork Copilot and human-approved internal recovery actions) is complete and merged into `main`**
+(pull request 3, merge commit `53f983c`, tree identical to the verified `5c9156e`); see
+`docs/PHASE3_AI_COPILOT.md`. It runs in mock mode: no model call has been made and live-model quality
+is unverified. **Phase 4 (hackathon readiness: refinement, demonstration, submission material) is
+complete on `feature/phase-4-hackathon-readiness` and proposed through pull request 4; not merged**;
+it adds no product scope. Paid model execution is still not authorised. See
+`docs/HACKATHON_READINESS.md`. Check `docs/DEVELOPMENT_PROGRESS.md` before starting work, and update
+it when you finish.
 
 ## Architecture rules (do not break these)
 
@@ -127,6 +130,10 @@ planned and not started: do not begin it unless the product owner asks. Check
   (`scripts/run-tests.mjs`, `scripts/verify.mjs`, `vitest.config.mts`): keep all three. Agents SDK
   tracing stays disabled. The model never receives the access code, session secret, grant signing
   key, a grant, an approval token, the project key, the OpenAI key or a file path.
+- The live provider is built by `createLiveProvider` in `web/lib/copilot/engine.ts` with the OpenAI
+  client's `maxRetries: 0` (the client's default of 2 would turn one model turn into up to three paid
+  requests). Keep it; `copilot-live-readiness.test.ts` guards it. `openai` is declared in `web/` at the
+  exact version the SDK already installs; do not upgrade it independently of the SDK.
 - `@openai/agents` stays pinned at 0.23.1. The root `overrides` entry moves its transitive `tar` to a
   patched version (advisory review in `docs/PHASE3_AI_COPILOT.md`, section 3). Do not remove it, run
   `npm audit fix --force` or change the SDK version to quiet an audit; `dependency-surface.test.ts`
@@ -168,6 +175,9 @@ planned and not started: do not begin it unless the product owner asks. Check
 - Backend: CommonJS, no dependencies, JSDoc types. Web: TypeScript strict, Next.js 16 App Router,
   Tailwind 4, server components by default.
 - Stable `data-testid` attributes are part of the test contract; keep them when restyling.
+- `tests/e2e/demo-rehearsal.spec.ts` rehearses `docs/DEMO_SCRIPT.md`. It runs first in the writes
+  phase on the seed and must record nothing (`copilot-actions` and the persistence phase count the
+  actions recorded after it). Update it together with the demo script.
 - Colours: navy / slate / teal. Status is always icon + label, never colour alone.
 - Tests must not be weakened, skipped or retried to go green. No arbitrary sleeps. A mock-only or
   in-process test is never called an integration test. A test that did not run is reported as not run.

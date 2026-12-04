@@ -14,13 +14,14 @@ Built for the *Build Without APIs* AI Hackathon (5 December 2026). The backend i
 classes; [GraftCode Gateway](https://graftcode.com) exposes their public methods as a generated typed
 client (a "Graft") and as native MCP tools. No REST layer was written.
 
-> **Status: Phases 0, 1 and 2 are complete and merged into `main` (pull request 1, merge commit
-> `07f1fcd`; pull request 2, merge commit `3fcfe52`; see
-> [docs/PHASE2_ANALYTICS.md](docs/PHASE2_ANALYTICS.md)). Phase 3, the AI Fieldwork Copilot with
-> human-approved internal recovery actions, is implemented and tested on
-> `feature/phase-3-ai-copilot` and proposed for `main` through pull request 3; it is not merged. It runs in mock mode: no
-> language model has been called, and live-model quality is unverified. See
-> [docs/PHASE3_AI_COPILOT.md](docs/PHASE3_AI_COPILOT.md).**
+> **Status: Phases 0 to 3 are complete and merged into `main` (pull request 1, merge commit
+> `07f1fcd`; pull request 2, `3fcfe52`; pull request 3, `53f983c`). Phase 3 added the AI Fieldwork
+> Copilot and human-approved internal recovery actions
+> ([docs/PHASE3_AI_COPILOT.md](docs/PHASE3_AI_COPILOT.md)). It runs in mock mode: no language model
+> has been called, and live-model quality is unverified. Phase 4 (hackathon readiness, no new
+> scope) is on `feature/phase-4-hackathon-readiness`; see
+> [docs/HACKATHON_READINESS.md](docs/HACKATHON_READINESS.md). Not deployed: this is a local,
+> single-user MVP on synthetic data.**
 > Saving changes is switched
 > on only when the Gateway's network isolation is verified and operator access is set up; the write
 > and persistence paths were verified end to end against a real Gateway. See
@@ -77,8 +78,9 @@ client (a "Graft") and as native MCP tools. No REST layer was written.
   observations, one scenario each (healthy, deadline shortfall, declining incidence, quota imbalance,
   quality rejections, stale data, soft launch, completed).
 
-Every module in the navigation is operational. Phase 4 (final refinement, review and submission
-readiness) is planned and not started.
+Every module in the navigation is operational. Phase 4 adds no product scope: it prepares the
+hackathon demonstration (see [docs/DEMO_SCRIPT.md](docs/DEMO_SCRIPT.md) and
+[docs/HACKATHON_READINESS.md](docs/HACKATHON_READINESS.md)).
 
 ## Architecture in one picture
 
@@ -94,7 +96,7 @@ Browser ──HTTP──▶ Next.js 16 server (web/), bound to 127.0.0.1
               FieldworkService     read + preview + analytics/simulation (read-only) ─┐
               FieldworkOperations  changes (grant)  ─┴─ calculations.js (pure) ── JSON store + audit trail
                     ▲
-MCP clients ──HTTP──┘  http://127.0.0.1:81/mcp   (the same 27 methods as MCP tools)
+MCP clients ──HTTP──┘  http://127.0.0.1:81/mcp   (the same 32 methods as MCP tools)
 ```
 
 The browser never talks to the Gateway and never sees a credential. All figures are calculated once,
@@ -160,6 +162,11 @@ npm run build
 ```powershell
 npm run start
 ```
+
+**Before a demonstration**, follow the preflight in
+[docs/HACKATHON_READINESS.md](docs/HACKATHON_READINESS.md), section 5. The Gateway contacts
+GraftCode's service when it starts (it ran fine offline once started, as observed; an offline start is
+unverified), so start it while online and leave it running.
 
 ## Saving changes
 
@@ -266,7 +273,9 @@ docs/                   Product, architecture, data model, business rules, Graft
 - **No AI model has been called.** `AI_MODE=mock` is the default: the copilot then runs a deterministic
   planner and calls no model. The live OpenAI path exists and reads `OPENAI_API_KEY` only when
   `AI_MODE=openai`, `OPENAI_MODEL` and `AI_LIVE_CONFIRM=I_APPROVE_PAID_MODEL_CALLS` are all set in the
-  web server's environment. It has not been activated; live-model quality is unverified.
+  web server's environment. It has not been activated; live-model quality is unverified. The provider
+  client makes no automatic retry. A bounded live smoke test awaiting approval is in
+  [docs/HACKATHON_READINESS.md](docs/HACKATHON_READINESS.md), section 3.
 
 ## Documentation
 
@@ -278,4 +287,8 @@ docs/                   Product, architecture, data model, business rules, Graft
 [Testing strategy](docs/TESTING_STRATEGY.md) ·
 [Phase 2 analytics](docs/PHASE2_ANALYTICS.md) ·
 [Phase 3 AI copilot](docs/PHASE3_AI_COPILOT.md) ·
-[Development progress](docs/DEVELOPMENT_PROGRESS.md)
+[Development progress](docs/DEVELOPMENT_PROGRESS.md) ·
+[Hackathon readiness](docs/HACKATHON_READINESS.md) ·
+[Demo script](docs/DEMO_SCRIPT.md) ·
+[Submission content](docs/HACKATHON_SUBMISSION.md) ·
+[Pitch outline](docs/PITCH_OUTLINE.md)

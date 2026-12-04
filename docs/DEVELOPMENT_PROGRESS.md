@@ -1,7 +1,8 @@
 # Development progress
 
-Last updated: 4 December 2026 (Phases 1 and 2 merged into `main`; Phase 3 implemented, tested,
-reviewed and finalised on `feature/phase-3-ai-copilot` for pull request 3; not merged).
+Last updated: 4 December 2026 (Phases 1 to 3 merged into `main`, Phase 3 through pull request 3,
+merge commit `53f983c`; Phase 4 hackathon readiness in progress on
+`feature/phase-4-hackathon-readiness`).
 
 States used here, each a separate fact:
 
@@ -23,8 +24,8 @@ Only claims with evidence are made. Where something was not done or not run, it 
 | 0: read-only vertical slice | Implemented, Tested, Committed (`910a401` on `main`), Pushed to the private repository's `main`. Not deployed |
 | 1: fieldwork intelligence and guarded write path | Implemented, Tested, **Accepted** (3 December 2026), Committed (`ca3d58b`, then the verified tree `60a2d0b`), Pushed, and **Merged into `main`** through pull request 1 (merge commit `07f1fcd`; the merged tree is identical to the verified `60a2d0b` tree). Not deployed |
 | 2: analytics and recovery engine | Implemented, Tested, **Accepted**, Committed (`43602d5`, then the targeted-review fix `752995d`), Pushed, and **Merged into `main`** on 4 December 2026 through pull request 2 (merge commit `3fcfe52`; the merged tree is identical to the verified `752995d` tree). Not deployed. See "Phase 2" below and [PHASE2_ANALYTICS.md](PHASE2_ANALYTICS.md) |
-| 3: AI Fieldwork Copilot and human-approved recovery actions | **Implemented and Tested** on `feature/phase-3-ai-copilot` (branched from `main` at `3fcfe52`), provisionally accepted, reviewed and finalised on 4 December 2026. This document is part of the Phase 3 commit, which is proposed for `main` through pull request 3; the commit hash and the pull request's state are in the Git history and on GitHub, not here. **Not merged, not deployed.** Mock mode only: no model call has been made and live-model quality is unverified. See "Phase 3" below and [PHASE3_AI_COPILOT.md](PHASE3_AI_COPILOT.md) |
-| 4 | Planned, nothing implemented |
+| 3: AI Fieldwork Copilot and human-approved recovery actions | Implemented, Tested, **Accepted**, Committed (`5c9156e`), Pushed, and **Merged into `main`** on 4 December 2026 through pull request 3 (merge commit `53f983c`; the merged tree `c95cbff` is identical to the verified `5c9156e` tree). Not deployed. Mock mode only: no model call has been made and live-model quality is unverified. See "Phase 3" below and [PHASE3_AI_COPILOT.md](PHASE3_AI_COPILOT.md) |
+| 4: hackathon readiness | Implemented, Tested, **Accepted for local mock-mode hackathon readiness** (4 December 2026). This document is part of the Phase 4 commit on `feature/phase-4-hackathon-readiness` (branched from `main` at `53f983c`), proposed for `main` through pull request 4; the commit hash and the pull request's state are in Git and on GitHub, not here. **Not merged, not deployed.** Live-model readiness not established. See "Phase 4" below and [HACKATHON_READINESS.md](HACKATHON_READINESS.md) |
 
 **Overall Phase 1 status: COMPLETE and accepted, with two stated limits.** `npm run verify` ends
 `VERIFY PASSED` (exit code 0) with every phase run: 1,006 unit tests, 81 integration tests against the
@@ -40,10 +41,58 @@ began; only documentation was edited afterwards. The limits are not test failure
    changes enabled, but the demo workspace is still at revision 0: no change has been saved there yet.
    The project never reads or handles the operator's access code.
 
-## Phase 3: AI Fieldwork Copilot and human-approved recovery actions (branch `feature/phase-3-ai-copilot`)
+## Phase 4: hackathon readiness (branch `feature/phase-4-hackathon-readiness`)
 
-**Status: implementation COMPLETE, tested, reviewed and finalised for pull request 3; not merged,
-not deployed. Live-model validation: NOT DONE (no model call was made).** Starting point: `main` at
+**Status: Implemented, Tested, accepted by the product owner for local mock-mode hackathon readiness
+(4 December 2026), committed on `feature/phase-4-hackathon-readiness` and proposed through pull
+request 4; not merged, not deployed. Live-model validation: NOT DONE (no model call was made; the
+model `gpt-6.1-terra` and the limits are accepted as the preferred candidate, paid execution is not
+yet authorised).** The run-1 MCP connection failure's cause is unknown and not resolved. Started from
+`main` at `53f983c`, identical to `origin/main`, working tree clean. Reference:
+[HACKATHON_READINESS.md](HACKATHON_READINESS.md).
+
+| State | Result |
+|---|---|
+| Local demonstration readiness (mock mode) | Ready, subject to the preflight checklist (HACKATHON_READINESS.md, section 5). The Gateway must be started while online |
+| Live AI readiness | Not established. Proposal for approval: HACKATHON_READINESS.md, section 3.5 |
+
+| Area | Implemented | Tested | Evidence |
+|---|---|---|---|
+| Stale Phase 3 merged-status wording corrected (README, CLAUDE.md, this file, PHASE3_AI_COPILOT.md); README tool count 27 → 32 | Yes | n/a | this change set |
+| Live provider: OpenAI client with no automatic retry and the investigation deadline as its timeout (was 2 retries by default) | Yes | Yes | `copilot-live-readiness.test.ts` (fake transport; fails with 3 sends when the fix is removed) |
+| Live harness: named cases (`--case`), no repeated case; limits recorded per case | Yes | Refusal paths only (no paid run) | `scripts/live-eval.mjs` |
+| Live smoke-test proposal revised: model, pricing (official pages, 4 December), turns, requests, tokens, ceiling, stop conditions, activation | Yes | n/a | HACKATHON_READINESS.md, section 3 |
+| Simulator: distinct-respondent assumption for multi-vendor capacity; uncertainties and assumptions shown openly | Yes | Yes | `recovery.test.js`, `demo-rehearsal.spec.ts` |
+| Copilot mock summary in plain language with a direct answer | Yes | Yes | evaluation E11, `demo-rehearsal.spec.ts` |
+| Command Centre copy (evidence units, field name) and sidebar label | Yes | Yes | `demo-rehearsal.spec.ts` |
+| MCP connect diagnostic log | Yes | Run 2 | `mcp.ts` |
+| Demonstration rehearsal in Playwright (records nothing) | Yes | Yes | `tests/e2e/demo-rehearsal.spec.ts`, screenshots `demo-01` to `demo-08` |
+| Startup and offline review; security and privacy review; publication-readiness assessment | Yes | n/a | HACKATHON_READINESS.md, sections 4, 6 and 7 |
+| Demo script, submission content, pitch outline | Yes | n/a | DEMO_SCRIPT.md, HACKATHON_SUBMISSION.md, PITCH_OUTLINE.md |
+
+**Verification (4 December 2026, this machine).** Run 1: **VERIFY FAILED** (exit 1): one Playwright
+test in the read-only phase got `GATEWAY_UNAVAILABLE` from one MCP session that could not be opened;
+writes and persistence were skipped. Run 2, after adding only the diagnostic log (no test changed,
+skipped or retried): **VERIFY PASSED**, exit code 0: unit **1,220**, integration (real Gateway)
+**125**, Playwright **122**, total **1,467**; lint, type-check, build and secret scan passed; `npm
+audit` and `npm audit --omit=dev` 0 vulnerabilities; `git diff --check` clean; demo workspace
+unchanged. Details: HACKATHON_READINESS.md, section 9.
+
+Existing test whose expectation changed: evaluation E11 checked the summary for the literal codes
+`CLIENT_APPROVAL and BUDGET_CONFIRMATION`; it now checks the plain-language sentence with the status
+code and the words "which have not been given" (same requirement, one more assertion).
+
+Not done: no paid model call; no commit, push, merge or pull request; no demo workspace change (the
+demo Gateway was restarted once to load the two backend text changes; the workspace file's SHA-256 is
+identical before and after); no firewall, Gateway version, visibility or dependency upgrade (`openai`
+7.69.0 was declared in `web/`, the version already installed through the SDK).
+
+## Phase 3: AI Fieldwork Copilot and human-approved recovery actions (merged)
+
+**Status: COMPLETE, accepted, and merged into `main` on 4 December 2026 through pull request 3
+(merge commit `53f983c`; tree `c95cbff` identical to the verified implementation `5c9156e`); not
+deployed. Live-model validation: NOT DONE (no model call was made).** The record below is kept as
+written before the merge. Starting point: `main` at
 `3fcfe52` (identical to `origin/main`), working tree clean. Reference:
 [PHASE3_AI_COPILOT.md](PHASE3_AI_COPILOT.md).
 
@@ -183,8 +232,8 @@ Generated, temporary and ignored artefacts are not part of it: `.env`, `.quotapi
 
 ### Not done, limits, and decisions for the product owner
 
-- **Not merged.** The Phase 3 commit is on `feature/phase-3-ai-copilot` and is proposed through pull
-  request 3. `main` is untouched at `3fcfe52`.
+- **Merged after this record was written**: pull request 3, merge commit `53f983c`. (When this was
+  written the commit was proposed and `main` was at `3fcfe52`.)
 - **No paid model call was made.** `AI_MODE=mock`; the live evaluation harness was not run. A bounded
   live smoke test is proposed for Phase 4 in [PHASE3_AI_COPILOT.md](PHASE3_AI_COPILOT.md), section 15;
   it needs the product owner's explicit approval.
@@ -589,15 +638,20 @@ paid model call is made without the product owner's approval.
 
 ## Open items for the product owner
 
-1. Pull requests 1 and 2 are merged (`07f1fcd`, `3fcfe52`). **Review and decide on pull request 3
-   (Phase 3, `feature/phase-3-ai-copilot`): it is not merged**, and will not be until you ask. Decide
-   whether to approve the bounded live smoke test proposed for Phase 4: `AI_MODE=mock` is in force,
-   no model has been called, and live-model quality is unverified (see section 15 of
-   [PHASE3_AI_COPILOT.md](PHASE3_AI_COPILOT.md)).
-2. Try a first change on the demo instance (register a project, record a snapshot): changes are
-   enabled there and nothing has been saved yet. `npm run demo:reset -- --confirm` restores the seed.
-3. If you want isolation proven rather than configured, run the probe that `npm run network:check`
+Revised for Phase 4 on 4 December 2026.
+
+1. Pull requests 1 to 3 are merged (`07f1fcd`, `3fcfe52`, `53f983c`). **Review the Phase 4 branch**
+   `feature/phase-4-hackathon-readiness`: nothing is committed until you ask.
+2. **Decide on the bounded live smoke test** in [HACKATHON_READINESS.md](HACKATHON_READINESS.md),
+   section 3.5 (model, at most 3 investigations and 15 provider requests, proposed ceiling USD 2.00).
+   `AI_MODE=mock` is in force and no model has been called.
+3. Decide whether an internal action may be **recorded in the demo workspace during the
+   demonstration** ([DEMO_SCRIPT.md](DEMO_SCRIPT.md), scene 6). The demo instance has changes enabled
+   and nothing has been saved there yet; `npm run demo:reset -- --confirm` restores the seed.
+4. If you want isolation proven rather than configured, run the probe that `npm run network:check`
    prints from a second device on the same network while the Gateway is running.
-4. Decide whether the GraftCode registry identifier in `.npmrc` and `package-lock.json` may be published
-   beyond the private repository (see [GRAFTCODE_INTEGRATION.md](GRAFTCODE_INTEGRATION.md)).
-5. Ports 80 and 81 are the Gateway defaults; choose other ports if the demo machine needs them.
+5. Before any public release: GraftCode's confirmation on the registry identifier and the vendored
+   rules, a licence, and a decision on the personal e-mail address in commit metadata
+   ([HACKATHON_READINESS.md](HACKATHON_READINESS.md), section 7).
+6. Confirm the organisers' submission requirements ([HACKATHON_SUBMISSION.md](HACKATHON_SUBMISSION.md)).
+7. Ports 80 and 81 are the Gateway defaults; choose other ports if the demo machine needs them.

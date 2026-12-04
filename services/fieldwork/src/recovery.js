@@ -539,6 +539,12 @@ function simulate(dataset, scenario, nowMs) {
   const confirmedCost = currencies.length <= 1 && costed.filter((c) => c.tier === 'CONFIRMED').every((c) => c.cost.status === 'KNOWN')
     ? money(costed.filter((c) => c.tier === 'CONFIRMED').reduce((t, c) => t + c.cost.cost, 0)) : null;
   for (const c of unknownCost) uncertainties.push({ code: 'COST_UNKNOWN', message: `Cost of ${c.counted} completes from ${c.vendorName} is unknown (${c.cost.reason}).` });
+  // Capacity from different vendors is added together (each complete comes from one vendor). That
+  // rests on an assumption the data cannot establish, so it is stated whenever it is relied on.
+  const countedVendors = [...new Set(contributions.filter((c) => c.counted > 0).map((c) => c.vendorName))];
+  if (countedVendors.length > 1) {
+    assumptions.push(`Capacity from different vendors (${countedVendors.join(', ')}) is added together on the assumption that their completes are distinct respondents; the recorded data does not establish respondent uniqueness across vendors.`);
+  }
   for (const c of knownCost.filter((x) => x.cost.grossCompletesNeeded !== null)) {
     assumptions.push(`${c.vendorName} bills per gross complete: ${c.counted} valid completes are costed as ${c.cost.grossCompletesNeeded} gross completes, assuming its observed rejection rate on this project (${c.cost.rejectionAssumption.ratePct}%, ${c.cost.rejectionAssumption.observationId}) continues.`);
   }

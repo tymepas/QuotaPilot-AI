@@ -48,7 +48,8 @@ const SUITES = {
   e2e: {
     "read-only": "npx playwright test --project=desktop --project=mobile --project=gateway-down",
     // "changes" depends on "copilot-actions", so the two never run at the same time on the one store.
-    writes: "npx playwright test --project=copilot-actions --project=changes",
+    // "copilot-actions" depends on "demo-rehearsal" (which records nothing) and runs after it.
+    writes: "npx playwright test --project=demo-rehearsal --project=copilot-actions --project=changes",
     persistence: "npx playwright test --project=persistence",
   },
 };

@@ -74,7 +74,10 @@ export async function connectGatewayMcp(): Promise<GatewayMcp> {
   try {
     await withDeadline(server.connect(), CONNECT_TIMEOUT_MS);
     connected = true;
-  } catch {
+  } catch (err) {
+    // Diagnostics for an operator: the error's class and code only (its message can carry request details).
+    const code = err && typeof err === "object" && "code" in err ? String((err as { code: unknown }).code).slice(0, 40) : "none";
+    console.error(`[copilot] MCP connect failed (${err instanceof Error ? err.name : "unknown error"}, code ${code})`);
     throw new GatewayMcpError("GATEWAY_UNAVAILABLE", "The Gateway's MCP endpoint is not reachable.");
   }
   try {

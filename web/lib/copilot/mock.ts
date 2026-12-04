@@ -154,6 +154,15 @@ const RISK_ASSESSMENT: Record<string, Draft["assessment"]> = {
 const RISK_WORDS: Record<string, string> = {
   CRITICAL: "Critical", AT_RISK: "At risk", WATCH: "Watch", ON_TRACK: "On track", INSUFFICIENT_DATA: "Insufficient data", SOFT_LAUNCH_REVIEW: "Soft launch review", COMPLETED: "Completed",
 };
+const OUTCOME_WORDS: Record<string, string> = {
+  FEASIBLE: "feasible within its recorded assumptions", FEASIBLE_PENDING_BUDGET: "covered for delivery with the budget not confirmed",
+  FEASIBLE_IF_APPROVED: "feasible only if approved", CONDITIONAL: "conditional", INDETERMINATE: "indeterminate on the recorded evidence",
+  INFEASIBLE: "not enough to close the gap", CONSTRAINT_VIOLATION: "in breach of a recorded constraint", NOT_APPLICABLE: "not applicable",
+};
+const CONDITION_WORDS: Record<string, string> = {
+  CLIENT_APPROVAL: "client approval", BUDGET_CONFIRMATION: "budget confirmation", CAPACITY_CONFIRMATION: "written confirmation of capacity",
+  NON_OVERLAP_EVIDENCE: "evidence that one vendor's overlapping commitments are different respondents",
+};
 
 const STANDING_LIMITS = {
   baseline: "The baseline is an illustrative constant-pace estimate, not a forecast. Vendor capacity is never part of it.",
@@ -421,8 +430,16 @@ function composeProject(session: InvestigationSession, intent: Intent, evidenceO
   if (insufficient) {
     summary = `${label}: the latest observations are stale or insufficient, so delivery and recovery feasibility cannot be assessed. ${freshness?.definition ?? level?.definition ?? ""} Updated observations are needed first.`;
   } else {
+    // Plain words for the simulator's own status and condition codes; the code stays in brackets so it
+    // can be traced to the option card. Nothing here is decided by the template: it repeats the simulator.
+    const status = String(best?.stored.data.outcome?.status ?? "");
+    const conditions = ((best?.stored.data.outcome?.conditions ?? []) as Json[]).map((c) => CONDITION_WORDS[String(c.code)] ?? String(c.code));
+    const realOptions = options.filter((o) => !o.stored.data.outcome?.hypothetical);
+    const onlyHypothetical = best && best.stored.data.outcome?.hypothetical && realOptions.length > 0 && realOptions.every((o) => o.recommendation === "NOT_RECOMMENDED")
+      ? " No simulated scenario without a hypothetical change (a deadline extension or quota relaxation) closes the gap on the recorded evidence."
+      : "";
     const optionLine = best
-      ? ` Of the simulated scenarios, "${best.title}" is ${String(best.stored.data.outcome?.status)}${(best.stored.data.outcome?.conditions ?? []).length > 0 ? `, subject to ${(best.stored.data.outcome.conditions as Json[]).map((c) => c.code).join(" and ")}` : ""}.`
+      ? `${onlyHypothetical} Of the simulated scenarios, "${best.title}" is ${OUTCOME_WORDS[status] ?? status.toLowerCase()} (${status})${conditions.length > 0 ? `: it needs ${conditions.join(" and ")}, which have not been given` : ""}.`
       : options.length > 0 ? " None of the simulated scenarios closes the delivery gap on the recorded evidence." : "";
     summary = `${label} is rated ${RISK_WORDS[riskValue] ?? "unrated"} by the rule-based assessment.${reason ? ` ${String(reason.value)}` : ""}${optionLine}`;
   }
