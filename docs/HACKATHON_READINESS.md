@@ -19,7 +19,7 @@ Contents: [1 Two readiness states](#1-two-readiness-states) · [2 What Phase 4 c
 | State | Status | Why |
 |---|---|---|
 | **Local demonstration readiness (mock mode)** | **Ready, subject to the preflight in section 5.** Accepted by the product owner on 4 December 2026 for local mock-mode hackathon readiness | Dashboard, analytics, deterministic recovery simulation, the copilot with real native MCP tool calls, and the operator-approved internal action workflow all work and are verified (section 9). The demo path was rehearsed in Playwright on an isolated store with the seed's figures. One operational dependency: the Gateway contacts GraftCode's service when it **starts** (section 4), so it must be started while online and left running |
-| **Live AI readiness** | **Not established** | No paid model call has been made. The live path is prepared (section 3), with one material fix made in Phase 4 (no automatic provider retries). It needs the product owner's explicit approval of a model and a spending allowance before any request is sent. Mock execution does not establish live reasoning quality |
+| **Live AI readiness** | **Not established** | One authorised live run (L01, `gpt-6.1-terra`, after the Phase 4 merge) was **rejected by validation** (`SIMULATION_NOT_FOUND`): the provider accepted the schemas, but the model was never told what a simulation reference is. Fixed in the contract, not yet re-run (section 3.8). Every further paid run needs a new approval. Mock execution does not establish live reasoning quality |
 
 ## 2. What Phase 4 changed
 
@@ -212,6 +212,22 @@ node scripts/gateway.mjs status --instance test
 
 Using live mode in the dashboard for the demonstration is a separate decision: the same variables
 set before `npm run dev`, a signed-in operator, and the badge reading "Live AI mode · model".
+
+### 3.8 L01 result (4 December 2026) and the fix
+
+Run once, as approved and with an enforced spending limit confirmed by the product owner: harness exit
+**1**. The provider **accepted** the tool and output schemas (3 turns, final output parsed); 6 read-only
+tool calls, all successful, no preview or mutation tool; 19,139 input and 1,565 output tokens (≈ $0.027
+at list price); 30.6 s. The draft was **rejected** (`SIMULATION_NOT_FOUND` ×2) and the answer fell back
+to evidence only: **not a success**. The model's own answer could not be assessed, because it was
+discarded and only problem codes were recorded.
+
+Cause and fix: the validator requires `simulationRef` to be the `"invocation"` value of a simulation
+(`"E6"`), and nothing told the model so. The instructions and the provider-facing output type now state
+it, the harness now records each problem's location and message, and contract tests cover it; the
+validator stays exact. Details, evidence and cleanup checks: "Live evaluation L01" in
+[DEVELOPMENT_PROGRESS.md](DEVELOPMENT_PROGRESS.md). A re-run of L01 alone, with the same limits, needs
+a new approval; L02 and L03 remain on hold.
 
 ### 3.7 Acceptance for live readiness
 

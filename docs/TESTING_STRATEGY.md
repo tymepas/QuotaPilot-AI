@@ -82,7 +82,14 @@ Phase 3 added (details and counts in [PHASE3_AI_COPILOT.md](PHASE3_AI_COPILOT.md
   gained one test.
 - **Not run by any of this:** the optional, paid live-model evaluation (`npm run eval:live`,
   project `live-eval`). Its global setup refuses to run unless `scripts/live-eval.mjs` activated it
-  after checking the product owner's explicit settings. It has not been run.
+  after checking the product owner's explicit settings. It has been run once, for L01 only, with
+  the product owner's approval (4 December 2026): rejected by validation; see "Live evaluation L01"
+  in [DEVELOPMENT_PROGRESS.md](DEVELOPMENT_PROGRESS.md). It records each validation problem's
+  location and message since then.
+- **Simulation-reference contract** (`tests/unit/copilot-live-readiness.test.ts`, after L01): the
+  instructions and the provider-facing output type say that `simulationRef` is the `"invocation"`
+  value; the tool result carries it; following the rule is accepted, an evidence ref or candidate ID
+  is rejected as `SIMULATION_NOT_FOUND` naming the value given.
 
 - **Added by the finalisation review.** `tests/unit/copilot-live-readiness.test.ts` captures the
   request the Agents SDK would hand to a provider (tools, output type, settings, input) with a model

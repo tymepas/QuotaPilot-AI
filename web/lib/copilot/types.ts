@@ -98,6 +98,12 @@ export type ActionTypeName = (typeof ACTION_TYPES)[number];
  *              model provider, whose structured-output mode accepts only a subset of JSON
  *              Schema; sizes are then enforced here, after the fact, not by the provider.
  */
+/**
+ * What a simulation reference is, stated to the model in the output type. The first live run
+ * (L01, 4 December 2026) was rejected with SIMULATION_NOT_FOUND because nothing told the model this.
+ */
+export const SIMULATION_REF_DESCRIPTION = 'The "invocation" value of the simulateRecoveryScenario tool result this rests on, exactly as given (for example "E6"). Not an evidence ref such as "E6.1", not a candidate ID, not a title.';
+
 function makeDraftSchema(bounded: boolean) {
   const text = (max: number) => (bounded ? z.string().min(1).max(max) : z.string());
   const ref = bounded ? z.string().max(12) : z.string();
@@ -117,8 +123,8 @@ function makeDraftSchema(bounded: boolean) {
     nextSteps: list(z.object({ action: text(320), evidenceRefs: list(ref, 6) }), 8),
     recoveryOptions: list(z.object({
       title: text(140),
-      /** The invocation of simulateRecoveryScenario this option rests on, e.g. "E6". */
-      simulationRef: ref,
+      /** The invocation of simulateRecoveryScenario this option rests on, e.g. "E6". Described for the model too (a comment never reaches it). */
+      simulationRef: ref.describe(SIMULATION_REF_DESCRIPTION),
       /** Must repeat the deterministic simulation's own status and condition codes. */
       status: bounded ? z.string().max(40) : z.string(),
       conditions: list(bounded ? z.string().max(40) : z.string(), 6),
@@ -129,7 +135,7 @@ function makeDraftSchema(bounded: boolean) {
     proposedActions: list(z.object({
       actionType: z.enum(ACTION_TYPES),
       description: text(400),
-      simulationRef: ref.nullable(),
+      simulationRef: ref.nullable().describe(`${SIMULATION_REF_DESCRIPTION} Null when the action relies on no simulation.`),
       evidenceRefs: list(ref, 8, 1),
       vendorId: (bounded ? z.string().max(12) : z.string()).nullable(),
       commitmentId: (bounded ? z.string().max(60) : z.string()).nullable(),

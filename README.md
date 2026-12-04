@@ -14,14 +14,12 @@ Built for the *Build Without APIs* AI Hackathon (5 December 2026). The backend i
 classes; [GraftCode Gateway](https://graftcode.com) exposes their public methods as a generated typed
 client (a "Graft") and as native MCP tools. No REST layer was written.
 
-> **Status: Phases 0 to 3 are complete and merged into `main` (pull request 1, merge commit
-> `07f1fcd`; pull request 2, `3fcfe52`; pull request 3, `53f983c`). Phase 3 added the AI Fieldwork
-> Copilot and human-approved internal recovery actions
-> ([docs/PHASE3_AI_COPILOT.md](docs/PHASE3_AI_COPILOT.md)). It runs in mock mode: no language model
-> has been called, and live-model quality is unverified. Phase 4 (hackathon readiness, no new
-> scope) is on `feature/phase-4-hackathon-readiness`; see
-> [docs/HACKATHON_READINESS.md](docs/HACKATHON_READINESS.md). Not deployed: this is a local,
-> single-user MVP on synthetic data.**
+> **Status: Phases 0 to 4 are complete and merged into `main` (pull requests 1 to 4; the latest
+> merge commit is `1f08096`). Phase 3 added the AI Fieldwork Copilot and human-approved internal
+> recovery actions ([docs/PHASE3_AI_COPILOT.md](docs/PHASE3_AI_COPILOT.md)); Phase 4 prepared the
+> hackathon demonstration ([docs/HACKATHON_READINESS.md](docs/HACKATHON_READINESS.md)). The copilot
+> runs in mock mode; live-model quality is unverified (one live evaluation was rejected by
+> validation). Not deployed: this is a local, single-user MVP on synthetic data.**
 > Saving changes is switched
 > on only when the Gateway's network isolation is verified and operator access is set up; the write
 > and persistence paths were verified end to end against a real Gateway. See
@@ -270,11 +268,14 @@ docs/                   Product, architecture, data model, business rules, Graft
   and reordering made outside the application. It is not externally anchored: someone with
   administrator access to the machine can rewrite the whole store, trail included, and no check here
   can detect that.
-- **No AI model has been called.** `AI_MODE=mock` is the default: the copilot then runs a deterministic
+- **Live AI is not validated.** `AI_MODE=mock` is the default: the copilot then runs a deterministic
   planner and calls no model. The live OpenAI path exists and reads `OPENAI_API_KEY` only when
   `AI_MODE=openai`, `OPENAI_MODEL` and `AI_LIVE_CONFIRM=I_APPROVE_PAID_MODEL_CALLS` are all set in the
-  web server's environment. It has not been activated; live-model quality is unverified. The provider
-  client makes no automatic retry. A bounded live smoke test awaiting approval is in
+  web server's environment. One authorised live evaluation (L01, 4 December 2026) reached the model,
+  but its answer was rejected by validation and fell back to evidence only; a fix is prepared and
+  live-model quality remains unverified (see "Live evaluation L01" in
+  [docs/DEVELOPMENT_PROGRESS.md](docs/DEVELOPMENT_PROGRESS.md)). The provider client makes no
+  automatic retry. A bounded live smoke test awaiting approval is in
   [docs/HACKATHON_READINESS.md](docs/HACKATHON_READINESS.md), section 3.
 
 ## Documentation

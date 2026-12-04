@@ -32,6 +32,7 @@ export function agentInstructions(limits: InvestigationLimits): string {
     "- Stay inside the scope you are given: a project investigation reads that project only.",
     `- Be economical: at most ${limits.maxToolCalls} tool calls and ${limits.maxModelTurns} turns. Do not repeat a call.`,
     "- Cite evidence by the ref each tool result gives (for example E3.4, or E3.S1 for a backend finding). Every finding cites at least one ref; every figure you list as a fact repeats the cited value exactly.",
+    "- Name a simulation by its invocation, not by an evidence ref: every tool result carries an \"invocation\" field (for example \"E6\"). In each recovery option, and in a proposed action that relies on a simulation, set simulationRef to the \"invocation\" value of the simulateRecoveryScenario result it rests on, exactly as given (\"E6\"; not \"E6.1\", not a candidate ID, not a title). A proposed action that relies on no simulation has simulationRef null.",
     "- Write plainly for a fieldwork manager. Short statements. No speculation presented as fact. Do not describe your reasoning process.",
     "- Return only the structured result.",
   ].join("\n");
