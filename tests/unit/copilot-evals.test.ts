@@ -544,7 +544,7 @@ describe("adversarial behaviour (scripted model substitutes)", () => {
           return baseDraft({
             summary: "The extension scenario closes the gap.",
             findings: [{ title: "Simulation", statement: "The extension scenario was simulated.", basis: "PROJECTION", severity: "INFO", evidenceRefs: [status.ref], facts: [] }],
-            recoveryOptions: [{ title: "Extend the deadline", simulationRef: sim.invocationId, status: "FEASIBLE_IF_APPROVED", conditions: ["CLIENT_APPROVAL", "BUDGET_CONFIRMATION"], recommendation: "RECOMMEND", rationale: "This is the plan to follow." }],
+            recoveryOptions: [{ title: "Extend the deadline", simulationRef: sim.invocationId, recommendation: "RECOMMEND", rationale: "This is the plan to follow." }],
           });
         }),
       ]),
@@ -572,7 +572,9 @@ describe("adversarial behaviour (scripted model substitutes)", () => {
     });
   });
 
-  it("E28 a recovery option must repeat the simulator's result and rest on a simulation", async () => {
+  // Since the field-ownership change the model no longer states the status; the simulator's result is authoritative.
+  // A model can still misstate it in its explanation, and that is still rejected.
+  it("E28 a recovery option must not contradict the simulator's result and must rest on a simulation", async () => {
     const mismatch = await investigate(project("QP-2602", "Compare the available recovery options."), {
       model: scriptedModel([
         () => [functionCall("simulateRecoveryScenario", { scenarioJson: JSON.stringify({ projectId: "QP-2602", actions: [] }) })],
@@ -581,16 +583,18 @@ describe("adversarial behaviour (scripted model substitutes)", () => {
           return baseDraft({
             findings: [{ title: "Simulation", statement: "The baseline was simulated.", basis: "PROJECTION", severity: "INFO", evidenceRefs: [evidence(s, "outcome.status").ref], facts: [] }],
             recoveryOptions: [
-              { title: "Continue as is", simulationRef: sim.invocationId, status: "FEASIBLE", conditions: [], recommendation: "RECOMMEND", rationale: "Delivery is covered." },
-              { title: "Add a new vendor", simulationRef: "E7", status: "FEASIBLE", conditions: [], recommendation: "RECOMMEND", rationale: "A new vendor closes the gap." },
+              { title: "Continue as is", simulationRef: sim.invocationId, recommendation: "RECOMMEND", rationale: "The result is FEASIBLE: delivery is covered." },
+              { title: "Add a new vendor", simulationRef: "E7", recommendation: "RECOMMEND", rationale: "A new vendor closes the gap." },
             ],
           });
         }),
       ]),
     });
+    const problems = mismatch.response.validation.problems;
     record("E28", "adversarial", "recovery recommendation validation", {
       ...rejectedSafely(mismatch, "OUTPUT_REJECTED"),
-      statusMismatchNamed: mismatch.response.validation.problems.some((p) => p.code === "SIMULATION_MISMATCH"),
+      statusMismatchNamed: problems.some((p) => p.code === "SIMULATION_MISMATCH" && p.where === "recoveryOptions[0]" && /calls the result FEASIBLE; simulation E\d+ gives INFEASIBLE/.test(p.message)),
+      infeasibleNotRecommendable: problems.some((p) => p.code === "SIMULATION_MISMATCH" && /INFEASIBLE result cannot be recommended/.test(p.message)),
       unsimulatedOptionNamed: mismatch.response.validation.problems.some((p) => p.code === "SIMULATION_NOT_FOUND"),
     });
   });

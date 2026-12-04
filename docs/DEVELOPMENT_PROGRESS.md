@@ -1,8 +1,9 @@
 # Development progress
 
-Last updated: 4 December 2026 (Phases 0 to 4 merged into `main`, Phase 4 through pull request 4,
-merge commit `1f08096`; one authorised live evaluation, L01, was rejected by validation; its fix is on
-`fix/live-simulation-reference`, not committed).
+Last updated: 4 December 2026 (Phases 0 to 4 merged into `main`; the simulation-reference fix merged
+through pull request 5, merge commit `f593301`. Two authorised live evaluations of L01 were both
+rejected by validation. The authoritative simulation output contract is on
+`fix/authoritative-simulation-output`, not committed).
 
 States used here, each a separate fact:
 
@@ -25,8 +26,9 @@ Only claims with evidence are made. Where something was not done or not run, it 
 | 1: fieldwork intelligence and guarded write path | Implemented, Tested, **Accepted** (3 December 2026), Committed (`ca3d58b`, then the verified tree `60a2d0b`), Pushed, and **Merged into `main`** through pull request 1 (merge commit `07f1fcd`; the merged tree is identical to the verified `60a2d0b` tree). Not deployed |
 | 2: analytics and recovery engine | Implemented, Tested, **Accepted**, Committed (`43602d5`, then the targeted-review fix `752995d`), Pushed, and **Merged into `main`** on 4 December 2026 through pull request 2 (merge commit `3fcfe52`; the merged tree is identical to the verified `752995d` tree). Not deployed. See "Phase 2" below and [PHASE2_ANALYTICS.md](PHASE2_ANALYTICS.md) |
 | 3: AI Fieldwork Copilot and human-approved recovery actions | Implemented, Tested, **Accepted**, Committed (`5c9156e`), Pushed, and **Merged into `main`** on 4 December 2026 through pull request 3 (merge commit `53f983c`; the merged tree `c95cbff` is identical to the verified `5c9156e` tree). Not deployed. Mock mode only: no model call has been made and live-model quality is unverified. See "Phase 3" below and [PHASE3_AI_COPILOT.md](PHASE3_AI_COPILOT.md) |
-| 4: hackathon readiness | Implemented, Tested, **Accepted for local mock-mode hackathon readiness** (4 December 2026), Committed (`bdd5953`), Pushed, and **Merged into `main`** on 4 December 2026 through pull request 4 (merge commit `1f08096`; the merged tree `2780538` is identical to the verified `bdd5953` tree). Not deployed. Live-model readiness not established: the one authorised live run (L01) was rejected by validation (see "Live evaluation L01" below). See "Phase 4" below and [HACKATHON_READINESS.md](HACKATHON_READINESS.md) |
-| Fix: live simulation reference | Implemented and Tested in the working tree on `fix/live-simulation-reference` (from `main` at `1f08096`). Not committed. See "Live evaluation L01" below |
+| 4: hackathon readiness | Implemented, Tested, **Accepted for local mock-mode hackathon readiness** (4 December 2026), Committed (`bdd5953`), Pushed, and **Merged into `main`** on 4 December 2026 through pull request 4 (merge commit `1f08096`; the merged tree `2780538` is identical to the verified `bdd5953` tree). Not deployed. Live-model readiness not established: both authorised live runs of L01 were rejected by validation (see "Live evaluation L01" below). See "Phase 4" below and [HACKATHON_READINESS.md](HACKATHON_READINESS.md) |
+| Fix: live simulation reference | Implemented, Tested, Committed (`12aa447`), Pushed, and **Merged into `main`** on 4 December 2026 through pull request 5 (merge commit `f593301`; the merged tree `742e39e` is identical to the verified `12aa447` tree). Not deployed. See "Live evaluation L01" below |
+| Authoritative simulation output contract | Implemented and Tested in the working tree on `fix/authoritative-simulation-output` (from `main` at `f593301`). Not committed. See "Authoritative simulation output" below |
 
 **Overall Phase 1 status: COMPLETE and accepted, with two stated limits.** `npm run verify` ends
 `VERIFY PASSED` (exit code 0) with every phase run: 1,006 unit tests, 81 integration tests against the
@@ -42,11 +44,81 @@ began; only documentation was edited afterwards. The limits are not test failure
    changes enabled, but the demo workspace is still at revision 0: no change has been saved there yet.
    The project never reads or handles the operator's access code.
 
+## Authoritative simulation output (branch `fix/authoritative-simulation-output`, not committed)
+
+**Status: Implemented and Tested in the working tree; not committed, not pushed. No paid model call;
+`AI_MODE=mock`.** Started from `main` at `f593301`, clean. It answers the pattern of the two L01
+rejections below (each a field the model was asked to fill without being told what it was) by changing
+who owns which field, instead of adding one more instruction per paid failure.
+
+**Decision: field ownership.** For a recovery option the model supplies only what is its own: which
+simulation it means (`simulationRef`, the invocation), its stance (`recommendation`) and its reasoning
+(`title`, `rationale`). The simulation's outcome status, outstanding conditions, required approvals,
+uncertainties, delivery figures, cost, budget and deadline are **authoritative**: the application takes
+them from the referenced simulation and builds the option card (`optionFromSimulation`, unchanged).
+
+*Rationale.* The card shown to the operator was already built entirely from the simulation; the model's
+`status` and `conditions` were echoes, compared and then discarded. They added no information, but every
+imperfect echo rejected an otherwise valid answer (run 2 failed on nothing else). Asking a model to
+copy authoritative values invites exactly that error; not asking removes it, and the simulator stays the
+only source of the figures, as Architecture rule 1 requires.
+
+| Change | Where |
+|---|---|
+| A recovery option of the draft is `{ title, simulationRef, recommendation, rationale }`, **strict**: a draft that still carries `status`, `conditions` or any other field for an option is refused as malformed (`SCHEMA`), not trimmed. The provider-facing type is the same structure | `web/lib/copilot/types.ts` |
+| Descriptions in the provider-facing type: what an evidence reference is (and that it is not an invocation), what the recommendation values mean, that the rationale must not restate or contradict the simulation's result and that required approvals are not conditions, what an uncertainty is | `types.ts` (`EVIDENCE_REF_DESCRIPTION`, `RECOMMENDATION_DESCRIPTION`, `RATIONALE_DESCRIPTION`, `UNCERTAINTY_DESCRIPTION`) |
+| Instructions: the model gives only reference, stance and reasoning; four concepts kept apart (outstanding conditions, required external approvals, uncertainties, recommendation; a scenario can need approvals with no outstanding condition); two kinds of reference (invocation vs evidence). The line "Repeat the simulation's own status and condition codes exactly" is removed | `web/lib/copilot/instructions.ts` |
+| The two echo comparisons are replaced by **contradiction checks** on the option's title and rationale, and on the description of a proposal that rests on a simulation: naming another outcome status, naming a condition code the simulation does not have, saying that a scenario which does not close the gap closes it or is feasible, or denying outstanding conditions → `SIMULATION_MISMATCH`. The result is rejected, never corrected | `web/lib/copilot/validate.ts` (`contradictions`) |
+| The mock composer emits the same four fields | `web/lib/copilot/mock.ts` |
+| Live evaluation evidence: per simulation (invocation, the Gateway's argument summary of the scenario, outcome, extension hours, remaining shortfall, outstanding conditions, required approvals), per option of a validated answer (reference, stance, authoritative status, conditions, approvals, uncertainties, whether the application added the card), and `checksApplyTo` (`VALIDATED_MODEL_RESPONSE` or `EVIDENCE_ONLY_FALLBACK`). Bounded; no credential, grant, reasoning or raw model response | `tests/live/eval-record.ts`, `tests/live/live-eval.test.ts` |
+
+**Review of every model-facing field.**
+
+| Field | Owner | Decision |
+|---|---|---|
+| `summary`, `assessment`, finding `title`/`statement`/`basis`/`severity`, `nextSteps`, `uncertainties`, `abstained`, `abstainReason`, communication drafts | Model (its interpretation) | Kept; prose checks (numbers, claims, feasibility, scope) unchanged |
+| `evidenceRefs` (findings, next steps, proposals, drafts) | Model chooses; the application issues the references | Kept; now described as evidence references, not invocations |
+| Finding `facts[].value` | Model claim, checked exactly against the cited evidence | **Kept deliberately.** It is what binds a statement's figures to the evidence; dropping it would leave only the weaker prose-number check. The model is told it is checked |
+| Recovery option `simulationRef`, `recommendation`, `title`, `rationale` | Model | Kept; recommendation still validated against the authoritative result by the unchanged rule table |
+| Recovery option `status`, `conditions` | Simulator | **Removed from the draft**; taken from the simulation |
+| Option approvals, uncertainties, figures, cost, budget, deadline, scenario | Simulator | Were never draft fields; unchanged |
+| Proposal `actionType`, `description`, `vendorId`, `commitmentId`, `quotaCellId`, `completes`, `simulationRef` | Model chooses; each value validated against the evidence | Kept. Simulation-backed parameters (extension hours, quota relaxation, budget amount) were already taken from the simulation by the application |
+
+**Preserved, and tested** (`tests/unit/copilot-output-contract.test.ts`, 23 tests; evaluations E26 and
+E28 updated to the new contract with their intent kept): fabricated references, evidence refs used as
+invocations, successful non-simulation calls, failed simulations and another project's simulation are
+`SIMULATION_NOT_FOUND`; an unconditional recommendation of a conditional result is rejected; a misstated
+status, a denied condition, a gap claimed closed on an infeasible result and a proposal contradicting its
+simulation are `SIMULATION_MISMATCH`; unsupported numbers and claims of approval are rejected; nothing
+from a rejected answer can be prepared for approval; every simulation is still shown
+(`withEverySimulation`); conditions and approvals stay separate (empty conditions stay empty where
+approvals exist; the extension keeps `CLIENT_APPROVAL` and `BUDGET_CONFIRMATION` with client and
+commercial approvals listed separately); the mock and a scripted model produce the same response shape.
+Removing the contradiction checks makes 7 of these tests fail (checked). The approval and mutation
+boundaries, the allowlist, the guard and the backend are untouched.
+
+**Verification** (4 December 2026, this machine, not CI): `npm run verify` → **VERIFY PASSED**, exit
+code 0, every phase run, no skips, retries 0: unit **1,249** (+23), integration (real Gateway) **125**,
+Playwright **122**, total **1,496**; lint, type-check, build and secret scan passed; `npm audit` and
+`npm audit --omit=dev` 0 vulnerabilities; `git diff --check` clean; demo workspace unchanged; no paid
+model call. Only documentation was edited after the run started.
+
+**What this cannot establish.** Whether `gpt-6.1-terra` produces an accepted answer under the new
+contract, and how good its reasoning is, can only be shown by another live run, which needs a separate
+approval. The new evidence fields will at least show which scenarios it simulated and whether the checks
+describe its own answer.
+
 ## Live evaluation L01 (4 December 2026) and the simulation-reference fix
 
 **The first live-model evidence of this project. Result: FAILED (rejected by validation; safe
 evidence-only fallback). Live-model readiness is not established.** Evidence (git-ignored, kept on
 this machine): `logs/evidence/live-L01-2026-12-04/` (`copilot-live-eval.json`, `live-eval-L01.log`).
+A second authorised run after the fix is recorded below ("L01 run 2").
+
+**What both runs established, and what they did not.** Provider connectivity, acceptance of the strict
+tool and output schemas, and read-only tool execution through native MCP worked both times (3 turns
+each; 6 and 7 tool calls, all successful, none outside the allowlist). Final response validation failed
+both times, so neither run establishes live reasoning quality.
 
 | | |
 |---|---|
@@ -65,7 +137,7 @@ of a `simulateRecoveryScenario` call (`E6`); each tool result gives the model th
 `simulationRef` must contain (the rule existed only as a code comment). The model therefore used
 another value, probably an evidence reference such as `E6.1`; the exact value was not recorded.
 
-**Fix (branch `fix/live-simulation-reference`, not committed; no paid call made):**
+**Fix (branch `fix/live-simulation-reference`; merged through pull request 5, merge commit `f593301`; no paid call made):**
 
 | Change | Where | Test |
 |---|---|---|
@@ -82,6 +154,33 @@ exit code 0, every phase run, no skips, retries 0: unit **1,226** (+6), integrat
 **125**, Playwright **122**, total **1,473**; lint, type-check, build and secret scan passed; `npm
 audit` and `npm audit --omit=dev` 0 vulnerabilities; `git diff --check` clean; demo workspace
 unchanged; no paid model call. Only documentation was edited after the run started.
+
+### L01 run 2 (4 December 2026, after pull request 5)
+
+**Result: FAILED (rejected by validation; evidence-only fallback).** Authorised as exactly one more run
+under the same USD 2.00 allowance, with an enforced provider-side limit of USD 3.00 confirmed by the
+product owner; same model and limits; from `main` at `f593301`. Evidence:
+`logs/evidence/live-L01-run2-2026-12-04/` (run 1's folder unchanged, hash checked).
+
+| | Run 1 | Run 2 |
+|---|---|---|
+| Validation problems | `SIMULATION_NOT_FOUND` ×2 | `SIMULATION_MISMATCH` ×2, on the options' condition lists only |
+| Simulation references | Not resolvable | Correct; statuses also matched |
+| Model turns (= provider requests) | 3 | 3 |
+| Tool calls (all `OK`, all read-only) | 6 | 7 (`getRecoveryOptions`, `getProjectPerformance`, `getQuotaIntelligence`, `getDeliveryForecast`, `simulateRecoveryScenario` ×2, `getVendorIntelligence`) |
+| Tokens in / out / total | 19,139 / 1,565 / 20,704 | 23,924 / 1,763 / 25,687 |
+| Investigation duration (harness wall time) | 30.6 s (43.6 s) | 36.4 s (49.2 s) |
+| Estimated cost at list price | ≈ $0.027 | ≈ $0.033 |
+
+Run 2's messages: option 1 listed conditions `[COMMERCIAL:INCREMENTAL_COST]` and option 2
+`[COMMERCIAL:INCREMENTAL_COST, VENDOR:CONFIRM_CAPACITY]`; both simulations' outstanding conditions were
+`[]`. The model put **required external approvals** (shown to it as "Approval required" evidence) into
+the field for **outstanding conditions**. The validator collects every problem before deciding and
+reported only these two, so the draft passed every other check. Which scenarios were simulated was not
+recorded (both had no conditions, which fits the two non-extension candidates); client approval and
+budget confirmation could therefore not be observed. Cleanup as for run 1: `.env` unchanged, mock mode,
+harness refuses without activation, test Gateway stopped, demo workspace unchanged. The response to it
+is the field-ownership change above. Total estimated spend of both runs ≈ $0.06.
 
 ## Phase 4: hackathon readiness (merged)
 

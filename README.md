@@ -18,7 +18,7 @@ client (a "Graft") and as native MCP tools. No REST layer was written.
 > merge commit is `1f08096`). Phase 3 added the AI Fieldwork Copilot and human-approved internal
 > recovery actions ([docs/PHASE3_AI_COPILOT.md](docs/PHASE3_AI_COPILOT.md)); Phase 4 prepared the
 > hackathon demonstration ([docs/HACKATHON_READINESS.md](docs/HACKATHON_READINESS.md)). The copilot
-> runs in mock mode; live-model quality is unverified (one live evaluation was rejected by
+> runs in mock mode; live-model quality is unverified (two live evaluations were rejected by
 > validation). Not deployed: this is a local, single-user MVP on synthetic data.**
 > Saving changes is switched
 > on only when the Gateway's network isolation is verified and operator access is set up; the write
@@ -271,9 +271,10 @@ docs/                   Product, architecture, data model, business rules, Graft
 - **Live AI is not validated.** `AI_MODE=mock` is the default: the copilot then runs a deterministic
   planner and calls no model. The live OpenAI path exists and reads `OPENAI_API_KEY` only when
   `AI_MODE=openai`, `OPENAI_MODEL` and `AI_LIVE_CONFIRM=I_APPROVE_PAID_MODEL_CALLS` are all set in the
-  web server's environment. One authorised live evaluation (L01, 4 December 2026) reached the model,
-  but its answer was rejected by validation and fell back to evidence only; a fix is prepared and
-  live-model quality remains unverified (see "Live evaluation L01" in
+  web server's environment. Two authorised live evaluations (L01, 4 December 2026) reached the model,
+  ran only read-only tools, and had their answers rejected by validation (each fell back to evidence
+  only). The output contract was then redesigned so the model no longer copies the simulator's
+  result; live-model quality remains unverified (see "Live evaluation L01" in
   [docs/DEVELOPMENT_PROGRESS.md](docs/DEVELOPMENT_PROGRESS.md)). The provider client makes no
   automatic retry. A bounded live smoke test awaiting approval is in
   [docs/HACKATHON_READINESS.md](docs/HACKATHON_READINESS.md), section 3.

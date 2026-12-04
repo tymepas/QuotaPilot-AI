@@ -16,6 +16,7 @@ import { runInvestigation } from "../../web/lib/copilot/engine";
 import { connectGatewayMcp } from "../../web/lib/copilot/mcp";
 import { AI_TOOL_NAMES } from "../../web/lib/copilot/tools";
 import type { InvestigationResponse } from "../../web/lib/copilot/types";
+import { checksApplyTo, optionRecords, problemRecords, simulationRecords } from "./eval-record";
 
 const CASES: Array<{ id: string; scope: "portfolio" | "project"; projectId: string | null; question: string; expectAbstention?: boolean }> = [
   { id: "L01", scope: "project", projectId: "QP-2602", question: "Can this project recover without extending the deadline?" },
@@ -67,7 +68,12 @@ describe("live-model evaluation (paid)", () => {
     results.push({
       id, question, status: r.status, validation: r.validation.status, problems: r.validation.problems.map((p) => p.code), failure: r.failure?.code ?? null,
       // Where and why a draft was rejected (bounded). L01's first run recorded codes only, so its cause could not be confirmed.
-      problemDetails: r.validation.problems.slice(0, 20).map((p) => ({ code: p.code, where: p.where.slice(0, 80), message: p.message.slice(0, 300) })),
+      problemDetails: problemRecords(r),
+      // The checks below describe the model's own validated answer only when this says so; otherwise the application's fallback.
+      checksApplyTo: checksApplyTo(r),
+      // Which scenarios were simulated and what the simulator said (L01's second run could not establish this).
+      simulations: simulationRecords(r),
+      options: optionRecords(r),
       tools: r.tools.map((t) => `${t.tool}:${t.status}`), usage: r.usage, limits: r.limits, durationMs: r.durationMs, checks: outcome,
     });
     for (const [name, ok] of Object.entries(outcome)) expect(ok, `${id}: ${name}`).toBe(true);

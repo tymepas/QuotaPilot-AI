@@ -247,10 +247,9 @@ describe("the simulation reference is stated to the model, and enforced as state
     (s) => {
       const sim = s.resultsOf("simulateRecoveryScenario")[0];
       const statusRef = s.evidence.find((e) => e.invocationId === sim.invocationId && e.metric === "outcome.status")!.ref;
-      const outcome = sim.data.outcome as AnyJson;
       return [finalText(JSON.stringify(baseDraft({
         findings: [{ title: "Simulation", statement: "The baseline was simulated.", basis: "PROJECTION", severity: "INFO", evidenceRefs: [statusRef], facts: [] }],
-        recoveryOptions: [{ title: "Continue at baseline pace", simulationRef: ref(sim.invocationId, statusRef), status: String(outcome.status), conditions: ((outcome.conditions ?? []) as AnyJson[]).map((c) => String(c.code)), recommendation: "NOT_RECOMMENDED", rationale: "The baseline leaves a shortfall." }],
+        recoveryOptions: [{ title: "Continue at baseline pace", simulationRef: ref(sim.invocationId, statusRef), recommendation: "NOT_RECOMMENDED", rationale: "The baseline leaves a shortfall." }],
       })))];
     },
   ]);

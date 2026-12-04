@@ -16,9 +16,10 @@ Fieldwork Copilot and human-approved internal recovery actions) is complete and 
 (pull request 3, merge commit `53f983c`, tree identical to the verified `5c9156e`); see
 `docs/PHASE3_AI_COPILOT.md`. It runs in mock mode and live-model quality is unverified. **Phase 4
 (hackathon readiness) is complete and merged into `main`** (pull request 4, merge commit `1f08096`).
-One authorised live run (L01, `gpt-6.1-terra`) was made on 4 December 2026 and was **rejected by
-validation** (`SIMULATION_NOT_FOUND`); its fix is on `fix/live-simulation-reference`. Every further
-paid run needs a new, explicit approval. See "Live evaluation L01" in `docs/DEVELOPMENT_PROGRESS.md`. See
+Two authorised live runs of L01 (`gpt-6.1-terra`, 4 December 2026) were both **rejected by
+validation** (`SIMULATION_NOT_FOUND`, then `SIMULATION_MISMATCH`); the simulation-reference fix is
+merged (pull request 5, `f593301`) and the authoritative-output contract is on
+`fix/authoritative-simulation-output`. Every further paid run needs a new, explicit approval. See "Live evaluation L01" in `docs/DEVELOPMENT_PROGRESS.md`. See
 `docs/HACKATHON_READINESS.md`. Check `docs/DEVELOPMENT_PROGRESS.md` before starting work, and update
 it when you finish.
 
@@ -66,6 +67,11 @@ it when you finish.
     recovery option cards are produced by the application from tool results, never by a model. A
     rejected draft becomes an evidence-only response with no recommendation and no proposal. The
     copilot calculates nothing: it reads the backend's figures and the deterministic simulator.
+    **Field ownership:** a model never supplies a value the backend already computed. For a recovery
+    option it gives only `simulationRef` (the invocation), `recommendation`, `title` and
+    `rationale`; status, conditions, approvals, uncertainties and figures come from the simulation.
+    Do not add an authoritative value to the draft schema for the model to copy; check its prose for
+    contradictions instead (`contradictions` in `validate.ts`).
 11. **A recovery action is an internal tracking record.** The copilot may propose one; only a
     signed-in operator records it, by review then confirm, through `FieldworkOperations` with a grant
     and an approval. The backend checks the approval under the writer lock, atomically with the save:
