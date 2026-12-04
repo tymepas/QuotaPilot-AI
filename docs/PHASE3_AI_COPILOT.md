@@ -2,8 +2,9 @@
 
 Status on 4 December 2026: **implemented, tested and merged into `main`** through pull request 3
 (implementation commit `5c9156e`, merge commit `53f983c`; the merged tree `c95cbff` is identical to
-the verified implementation tree). **Not deployed.** (After Phase 4, one authorised live run, L01, was
-rejected by validation; see "Live evaluation L01" in [DEVELOPMENT_PROGRESS.md](DEVELOPMENT_PROGRESS.md).
+the verified implementation tree). **Not deployed.** (After Phase 4, two authorised live runs of L01
+were rejected by validation, and the recovery-option contract was changed; see "Live evaluation L01"
+and "Authoritative simulation output" in [DEVELOPMENT_PROGRESS.md](DEVELOPMENT_PROGRESS.md).
 This document is otherwise kept as written for Phase 3.) No paid model call had been made: every result
 below comes from mock mode. **Live-model quality is unverified** until the product owner approves
 and runs a live evaluation (section 15; the Phase 4 revision of the smoke-test proposal is in
@@ -227,7 +228,7 @@ provider is given the structure without size keywords (`draftOutputType`); the b
 | Evidence belongs to the investigated project | `OUT_OF_SCOPE_EVIDENCE` |
 | A finding cites evidence; an "observed" finding does not rest on projections only | `MISSING_EVIDENCE`, `UNSUPPORTED_CLAIM` |
 | A recovery option rests on a successful simulation of this investigation | `SIMULATION_NOT_FOUND` |
-| It repeats the simulation's status and condition codes | `SIMULATION_MISMATCH` |
+| It repeats the simulation's status and condition codes (as written for Phase 3; replaced after the L01 live runs: the model no longer supplies them, and its explanation must not contradict them, see "Authoritative simulation output" in [DEVELOPMENT_PROGRESS.md](DEVELOPMENT_PROGRESS.md)) | `SIMULATION_MISMATCH` |
 | It is not recommended beyond what the result supports | `UNCONDITIONAL_RECOMMENDATION` |
 | No "guaranteed", "optimal", "approved", "sent", "extended" stated as fact | `UNSUPPORTED_CLAIM` |
 | No feasibility claim, and no recommendation, on stale or insufficient data | `FEASIBILITY_WITHOUT_EVIDENCE` |

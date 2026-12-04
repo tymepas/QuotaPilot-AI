@@ -124,9 +124,10 @@ structured figures equal the evidence, its recovery stances match the simulation
 nothing unsupported; otherwise the answer falls back to evidence only, with no recommendation or
 proposal. Tracing to the provider is disabled. **Default mode is mock**: a deterministic planner
 replaces the model behind the same runner, tools and validation, and calls no model. The live
-OpenAI path is implemented; **live-model behaviour is not validated**: one authorised smoke test reached
-the model, but its answer was rejected by the application's validation and fell back to evidence only,
-and a fix is prepared [confirm: update if a re-run is approved and passes].
+OpenAI path is implemented; **live-model behaviour is not validated**: two authorised smoke tests reached
+the model, which ran only read-only tools, but its answers were rejected by the application's validation
+and fell back to evidence only; the output contract has since been tightened [confirm: update if a
+re-run is approved and passes].
 
 ## Security and human approval
 

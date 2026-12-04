@@ -19,7 +19,7 @@ Contents: [1 Two readiness states](#1-two-readiness-states) · [2 What Phase 4 c
 | State | Status | Why |
 |---|---|---|
 | **Local demonstration readiness (mock mode)** | **Ready, subject to the preflight in section 5.** Accepted by the product owner on 4 December 2026 for local mock-mode hackathon readiness | Dashboard, analytics, deterministic recovery simulation, the copilot with real native MCP tool calls, and the operator-approved internal action workflow all work and are verified (section 9). The demo path was rehearsed in Playwright on an isolated store with the seed's figures. One operational dependency: the Gateway contacts GraftCode's service when it **starts** (section 4), so it must be started while online and left running |
-| **Live AI readiness** | **Not established** | One authorised live run (L01, `gpt-6.1-terra`, after the Phase 4 merge) was **rejected by validation** (`SIMULATION_NOT_FOUND`): the provider accepted the schemas, but the model was never told what a simulation reference is. Fixed in the contract, not yet re-run (section 3.8). Every further paid run needs a new approval. Mock execution does not establish live reasoning quality |
+| **Live AI readiness** | **Not established** | Two authorised live runs of L01 (`gpt-6.1-terra`, after the Phase 4 merge) were **rejected by validation**: first `SIMULATION_NOT_FOUND`, then `SIMULATION_MISMATCH` (approvals put where conditions belong). Provider connectivity, schema acceptance and read-only tool execution worked both times. The output contract has been redesigned so the model no longer copies the simulator's result (section 3.8); not yet re-run. Every further paid run needs a new approval. Mock execution does not establish live reasoning quality |
 
 ## 2. What Phase 4 changed
 
@@ -226,8 +226,20 @@ Cause and fix: the validator requires `simulationRef` to be the `"invocation"` v
 (`"E6"`), and nothing told the model so. The instructions and the provider-facing output type now state
 it, the harness now records each problem's location and message, and contract tests cover it; the
 validator stays exact. Details, evidence and cleanup checks: "Live evaluation L01" in
-[DEVELOPMENT_PROGRESS.md](DEVELOPMENT_PROGRESS.md). A re-run of L01 alone, with the same limits, needs
-a new approval; L02 and L03 remain on hold.
+[DEVELOPMENT_PROGRESS.md](DEVELOPMENT_PROGRESS.md). That fix was merged (pull request 5).
+
+**Run 2** (same model and limits, one run, ≈ $0.033): simulation references and statuses were now
+correct, but validation rejected both options with `SIMULATION_MISMATCH`: the model listed required
+external approvals (`COMMERCIAL:INCREMENTAL_COST`, `VENDOR:CONFIRM_CAPACITY`) as outstanding conditions,
+which were empty. Everything else in the draft passed.
+
+**Response: field ownership, not another instruction.** The model was being asked to copy values the
+simulator owns, and each imperfect copy rejected an otherwise valid answer. A recovery option now asks
+the model only for `simulationRef`, `recommendation`, `title` and `rationale`; the application takes the
+status, conditions, approvals, uncertainties and figures from the simulation, and rejects a rationale
+that contradicts them. Details: "Authoritative simulation output" in
+[DEVELOPMENT_PROGRESS.md](DEVELOPMENT_PROGRESS.md). A re-run of L01 alone needs a new approval; L02 and
+L03 remain on hold.
 
 ### 3.7 Acceptance for live readiness
 

@@ -86,6 +86,13 @@ Phase 3 added (details and counts in [PHASE3_AI_COPILOT.md](PHASE3_AI_COPILOT.md
   the product owner's approval (4 December 2026): rejected by validation; see "Live evaluation L01"
   in [DEVELOPMENT_PROGRESS.md](DEVELOPMENT_PROGRESS.md). It records each validation problem's
   location and message since then.
+- **Authoritative output contract** (`tests/unit/copilot-output-contract.test.ts`, after the second
+  L01 run): the provider-facing option asks only for reference, stance and reasoning; the
+  application's option equals the simulation's own result; conditions and approvals stay separate;
+  every earlier rejection (fabricated, non-simulation, failed and cross-project references;
+  unconditional, contradictory and unsupported explanations; contradicting proposals) still holds;
+  mock and scripted responses share one shape; the live evaluation record (`tests/live/eval-record.ts`)
+  is checked on a mock run. The live harness has been run twice for L01 (both rejected).
 - **Simulation-reference contract** (`tests/unit/copilot-live-readiness.test.ts`, after L01): the
   instructions and the provider-facing output type say that `simulationRef` is the `"invocation"`
   value; the tool result carries it; following the rule is accepted, an evidence ref or candidate ID

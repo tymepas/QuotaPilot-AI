@@ -104,9 +104,22 @@ export type ActionTypeName = (typeof ACTION_TYPES)[number];
  */
 export const SIMULATION_REF_DESCRIPTION = 'The "invocation" value of the simulateRecoveryScenario tool result this rests on, exactly as given (for example "E6"). Not an evidence ref such as "E6.1", not a candidate ID, not a title.';
 
+// Field ownership (decided after the two L01 live runs, 4 December 2026). For a recovery option
+// the model supplies only what is its own: which simulation it means, its stance and its
+// reasoning. The simulation's status, outstanding conditions, required approvals,
+// uncertainties and figures are AUTHORITATIVE and are taken by the application from the
+// referenced simulation (validate.ts, optionFromSimulation). They are not fields of the draft,
+// so a model cannot be rejected for copying them imperfectly and cannot supply different ones;
+// a rationale that contradicts them is rejected instead.
+export const EVIDENCE_REF_DESCRIPTION = 'An evidence reference exactly as a tool result lists it under "evidence" (for example "E3.4", or "E3.S1" for a backend finding). Not an invocation such as "E3".';
+export const RECOMMENDATION_DESCRIPTION = "Your stance on this simulated scenario. RECOMMEND only for a FEASIBLE result with no outstanding condition and no uncertainty. RECOMMEND_CONDITIONAL or CONSIDER for FEASIBLE_IF_APPROVED, FEASIBLE_PENDING_BUDGET, CONDITIONAL, or any result with outstanding conditions or uncertainties. NEEDS_EVIDENCE for INDETERMINATE. NOT_RECOMMENDED for INFEASIBLE, CONSTRAINT_VIOLATION or NOT_APPLICABLE.";
+export const RATIONALE_DESCRIPTION = "Why, in plain words. The application shows this simulation's own status, outstanding conditions, required approvals, uncertainties and figures beside your rationale: do not list them again. Anything of them you mention must match this simulation exactly. Required approvals are not conditions. Never say that a scenario which does not close the gap closes it.";
+export const UNCERTAINTY_DESCRIPTION = "Something the evidence cannot establish, in your words. Not an outstanding condition or a required approval: the application shows those from each simulation.";
+
 function makeDraftSchema(bounded: boolean) {
   const text = (max: number) => (bounded ? z.string().min(1).max(max) : z.string());
   const ref = bounded ? z.string().max(12) : z.string();
+  const evidenceRef = ref.describe(EVIDENCE_REF_DESCRIPTION);
   const list = <T extends z.ZodType>(item: T, max: number, min = 0) => (bounded ? z.array(item).min(min).max(max) : z.array(item));
   return z.object({
     summary: text(700),
@@ -116,27 +129,32 @@ function makeDraftSchema(bounded: boolean) {
       statement: text(600),
       basis: z.enum(BASES),
       severity: z.enum(SEVERITIES),
-      evidenceRefs: list(ref, 8),
-      /** Figures the statement relies on, each tied to the evidence item it was read from. */
-      facts: list(z.object({ evidenceRef: ref, value: z.union([z.number(), bounded ? z.string().max(160) : z.string(), z.boolean(), z.null()]) }), 8),
+      evidenceRefs: list(evidenceRef, 8),
+      /**
+       * Figures the statement relies on, each tied to the evidence item it was read from. Kept as a
+       * model claim on purpose: the value is checked exactly against the evidence, which is what binds
+       * a statement's figures to the evidence (the prose number check alone is weaker).
+       */
+      facts: list(z.object({
+        evidenceRef,
+        value: z.union([z.number(), bounded ? z.string().max(160) : z.string(), z.boolean(), z.null()]).describe("The value of that evidence item, repeated exactly (the same number or text). It is checked."),
+      }), 8),
     }), 10),
-    nextSteps: list(z.object({ action: text(320), evidenceRefs: list(ref, 6) }), 8),
+    nextSteps: list(z.object({ action: text(320), evidenceRefs: list(evidenceRef, 6) }), 8),
+    // Strict: a draft that still carries authoritative fields (status, conditions, ...) for an option is
+    // refused as malformed, not silently trimmed.
     recoveryOptions: list(z.object({
       title: text(140),
-      /** The invocation of simulateRecoveryScenario this option rests on, e.g. "E6". Described for the model too (a comment never reaches it). */
       simulationRef: ref.describe(SIMULATION_REF_DESCRIPTION),
-      /** Must repeat the deterministic simulation's own status and condition codes. */
-      status: bounded ? z.string().max(40) : z.string(),
-      conditions: list(bounded ? z.string().max(40) : z.string(), 6),
-      recommendation: z.enum(RECOMMENDATIONS),
-      rationale: text(600),
-    }), 5),
-    uncertainties: list(text(360), 10),
+      recommendation: z.enum(RECOMMENDATIONS).describe(RECOMMENDATION_DESCRIPTION),
+      rationale: text(600).describe(RATIONALE_DESCRIPTION),
+    }).strict(), 5),
+    uncertainties: list(text(360).describe(UNCERTAINTY_DESCRIPTION), 10),
     proposedActions: list(z.object({
       actionType: z.enum(ACTION_TYPES),
       description: text(400),
       simulationRef: ref.nullable().describe(`${SIMULATION_REF_DESCRIPTION} Null when the action relies on no simulation.`),
-      evidenceRefs: list(ref, 8, 1),
+      evidenceRefs: list(evidenceRef, 8, 1),
       vendorId: (bounded ? z.string().max(12) : z.string()).nullable(),
       commitmentId: (bounded ? z.string().max(60) : z.string()).nullable(),
       quotaCellId: (bounded ? z.string().max(32) : z.string()).nullable(),
@@ -147,7 +165,7 @@ function makeDraftSchema(bounded: boolean) {
       kind: z.enum(DRAFT_KINDS),
       subject: text(160),
       body: text(2600),
-      evidenceRefs: list(ref, 12),
+      evidenceRefs: list(evidenceRef, 12),
     }), 4),
     /** True when the evidence does not support an assessment; the reason says what is missing. */
     abstained: z.boolean(),

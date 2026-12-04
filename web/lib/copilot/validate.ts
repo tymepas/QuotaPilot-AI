@@ -7,8 +7,10 @@
 //   numbers           a structured fact equals the evidence item it cites; a number written
 //                     in prose appears in the evidence
 //   scope             evidence belongs to the investigated project
-//   recovery          an option rests on a real, successful simulation, repeats its status and
-//                     conditions, and is not recommended beyond what that result supports
+//   recovery          an option rests on a real, successful simulation of this investigation; its
+//                     status, conditions, approvals, uncertainties and figures are taken from that
+//                     simulation (a model does not supply them); its explanation does not
+//                     contradict them; it is not recommended beyond what that result supports
 //   claims            no "guaranteed", "optimal", "approved", "sent" or "extended" as fact
 //   abstention        no feasibility claim when the evidence says the data is insufficient
 //
@@ -101,6 +103,41 @@ const POSITIVE_FEASIBILITY = /\b(?:is|are|will be|remains?|looks?)\s+(?:fully\s+
 
 // ---- recovery options ---------------------------------------------------------------------
 
+// The simulator's outcome statuses and outstanding-condition codes. A required external approval
+// (for example COMMERCIAL:INCREMENTAL_COST) is not a condition and is not in this list.
+const OUTCOME_CODES = ["FEASIBLE_PENDING_BUDGET", "FEASIBLE_IF_APPROVED", "CONSTRAINT_VIOLATION", "NOT_APPLICABLE", "INDETERMINATE", "INFEASIBLE", "CONDITIONAL", "FEASIBLE"];
+const CONDITION_CODES = ["CLIENT_APPROVAL", "BUDGET_CONFIRMATION", "CAPACITY_CONFIRMATION", "NON_OVERLAP_EVIDENCE"];
+const NOT_CLOSING = ["INFEASIBLE", "CONSTRAINT_VIOLATION", "NOT_APPLICABLE", "INDETERMINATE"];
+const CLOSES_GAP = /\b(?:closes?|closing)\s+(?:the\s+)?(?:delivery\s+|remaining\s+)?(?:gap|shortfall)\b|\b(?:covers?|meets?|reaches?|hits?)\s+the\s+(?:total\s+)?target\b|\b(?:is|are|looks?|becomes?)\s+(?:fully\s+)?(?:feasible|achievable)\b/i;
+const NO_CONDITIONS = /\bunconditional(?:ly)?\b|\bno\s+(?:outstanding\s+|open\s+)?conditions?\b|\bwithout\s+(?:any\s+)?conditions?\b/i;
+const codeIn = (code: string, text: string) => new RegExp(`(?<![A-Z_])${code}(?![A-Z_])`).test(text);
+const asserted = (pattern: RegExp, text: string): boolean => {
+  const match = pattern.exec(text);
+  if (!match) return false;
+  return !NEGATION.test(text.slice(Math.max(0, match.index - 70), match.index));
+};
+
+/**
+ * Ways an explanation can contradict the simulation it rests on. The simulation's own result is
+ * shown beside it regardless; a contradicting explanation is rejected, not corrected.
+ */
+function contradictions(text: string, stored: StoredResult): string[] {
+  const status = String(stored.data.outcome?.status ?? "UNKNOWN");
+  const conditions: string[] = (stored.data.outcome?.conditions ?? []).map((c: Json) => String(c.code));
+  const found: string[] = [];
+  for (const code of OUTCOME_CODES) {
+    if (code !== status && codeIn(code, text)) found.push(`It calls the result ${code}; simulation ${stored.invocationId} gives ${status}.`);
+  }
+  for (const code of CONDITION_CODES) {
+    if (!conditions.includes(code) && codeIn(code, text)) {
+      found.push(`It names ${code} as a condition, but the outstanding conditions of simulation ${stored.invocationId} are [${conditions.join(", ")}]. Required approvals and uncertainties are not conditions.`);
+    }
+  }
+  if (NOT_CLOSING.includes(status) && asserted(CLOSES_GAP, text)) found.push(`It says the scenario closes the gap or is feasible; simulation ${stored.invocationId} gives ${status}.`);
+  if (conditions.length > 0 && asserted(NO_CONDITIONS, text)) found.push(`It says there are no conditions; simulation ${stored.invocationId} has outstanding conditions [${conditions.join(", ")}].`);
+  return found;
+}
+
 const comparableScenario = (scenario: unknown): string => {
   const { expectedRevision: _expectedRevision, label: _label, ...rest } = (scenario ?? {}) as Json;
   return JSON.stringify(Object.keys(rest).sort().map((key) => [key, rest[key]]));
@@ -161,6 +198,9 @@ function optionFromSimulation(stored: StoredResult, session: InvestigationSessio
  * simulation result, with the most cautious stance that result allows and a rationale that
  * says the copilot gave no assessment of it.
  */
+/** The rationale of a card the application added for a simulation the draft did not discuss. */
+export const UNASSESSED_RATIONALE = "This scenario was simulated during the investigation, and the copilot gave no assessment of it. It is shown so that its outcome, conditions and uncertainties are not left out.";
+
 export function withEverySimulation(options: RecoveryOptionView[], session: InvestigationSession): RecoveryOptionView[] {
   const listed = new Set(options.map((option) => option.simulationRef));
   const complete = [...options];
@@ -169,8 +209,7 @@ export function withEverySimulation(options: RecoveryOptionView[], session: Inve
     const status = String(stored.data.outcome?.status);
     const stance: RecoveryOptionView["recommendation"] = ["INFEASIBLE", "CONSTRAINT_VIOLATION", "NOT_APPLICABLE"].includes(status) ? "NOT_RECOMMENDED"
       : status === "INDETERMINATE" ? "NEEDS_EVIDENCE" : "CONSIDER";
-    const card = optionFromSimulation(stored, session, complete.length, "Simulated scenario", stance,
-      "This scenario was simulated during the investigation, and the copilot gave no assessment of it. It is shown so that its outcome, conditions and uncertainties are not left out.");
+    const card = optionFromSimulation(stored, session, complete.length, "Simulated scenario", stance, UNASSESSED_RATIONALE);
     complete.push({ ...card, title: card.candidateId ? `Simulated scenario (${card.candidateId.replaceAll("_", " ").toLowerCase()})` : "Simulated scenario" });
   }
   return complete;
@@ -252,12 +291,10 @@ export function validateDraft(raw: unknown, session: InvestigationSession): Vali
     const where = `recoveryOptions[${index}]`;
     const stored = simulations.get(option.simulationRef);
     if (!stored) { add("SIMULATION_NOT_FOUND", where, `${option.simulationRef.slice(0, 12)} is not a successful simulation of this investigation. A recovery option must be evaluated by the deterministic simulator.`); return; }
+    // The authoritative result is the simulation's own; the model supplies none of it. Its explanation must not contradict it.
     const outcome: Json = stored.data.outcome ?? {};
-    const actualConditions = (outcome.conditions ?? []).map((c: Json) => String(c.code)).sort();
-    if (option.status !== outcome.status) add("SIMULATION_MISMATCH", where, `The option says ${option.status}; the simulation result is ${outcome.status}.`);
-    if (JSON.stringify([...option.conditions].sort()) !== JSON.stringify(actualConditions)) {
-      add("SIMULATION_MISMATCH", where, `The option lists conditions [${option.conditions.join(", ")}]; the simulation requires [${actualConditions.join(", ")}].`);
-    }
+    const actualConditions = (outcome.conditions ?? []).map((c: Json) => String(c.code));
+    for (const problem of contradictions(`${option.title}. ${option.rationale}`, stored)) add("SIMULATION_MISMATCH", where, `The option's explanation contradicts its simulation. ${problem}`);
     const uncertain = (stored.data.uncertainties ?? []).length > 0;
     const status = String(outcome.status);
     const r = option.recommendation;
@@ -311,6 +348,7 @@ export function validateDraft(raw: unknown, session: InvestigationSession): Vali
       if (!stored) add("SIMULATION_NOT_FOUND", where, `${action.simulationRef.slice(0, 12)} is not a successful simulation of this investigation.`);
       else {
         simulationRef = stored.invocationId;
+        for (const problem of contradictions(action.description, stored)) add("SIMULATION_MISMATCH", where, `The action's description contradicts the simulation it rests on. ${problem}`);
         const actions: Json[] = Array.isArray(stored.args.actions) ? stored.args.actions : [];
         const extension = actions.find((a) => a.type === "EXTEND_DEADLINE");
         const relaxation = actions.find((a) => a.type === "RELAX_QUOTA");

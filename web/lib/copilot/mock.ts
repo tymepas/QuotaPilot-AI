@@ -352,9 +352,9 @@ function composeProject(session: InvestigationSession, intent: Intent, evidenceO
 
   // Recovery options: only what the deterministic simulator evaluated.
   const options = evidenceOnly ? [] : planOptions(session);
+  // The mock, like a model, names the simulation and gives its stance and reasoning; the application takes the result from the simulation.
   const recoveryOptions: Draft["recoveryOptions"] = options.map((o) => ({
-    title: o.title, simulationRef: o.stored.invocationId, status: String(o.stored.data.outcome?.status),
-    conditions: (o.stored.data.outcome?.conditions ?? []).map((c: Json) => String(c.code)), recommendation: o.recommendation, rationale: o.rationale,
+    title: o.title, simulationRef: o.stored.invocationId, recommendation: o.recommendation, rationale: o.rationale,
   }));
 
   const uncertainties: string[] = [];
