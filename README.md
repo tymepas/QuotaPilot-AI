@@ -68,7 +68,7 @@ QuotaPilot AI combines three things:
 |---|---|
 | **Fieldwork Command Centre** (`/`) | Portfolio KPIs, risk distribution, next deadlines, a rule-based attention queue and a prioritised project table. Stale data is called out, never counted as current |
 | **Project Monitoring** (`/projects`) | Observed delivery, required versus observed pace, an illustrative projection, every risk rule that fired with its observed value and threshold, quality, incidence, quota groups, vendors and history |
-| **Risk explanations** | Each risk badge opens an explanation of the overall level and any mandatory quota cell that is more serious on its own |
+| **Risk explanations** | On an individual project's pages, the risk badge opens an explanation of the overall level and any mandatory quota cell that is more serious on its own. In the Project Monitoring list the badge is not interactive; a "Why …?" link leads to the project's explanation |
 | **Survey performance, Quotas, Quality** | Incidence trends, length of interview, quota cells with their own pace and projection (overlapping groups are never added together), confirmed rejections |
 | **Vendor Intelligence** (`/vendors`) | Allocation fulfilment, rates with their own denominators, stated capacity kept as confirmed, unconfirmed or unknown. No composite vendor score |
 | **Recovery Simulator** (`/recovery`) | Deterministic, read-only scenarios: confirmed commitments, hypothetical requests, a deadline extension, a quota relaxation and a budget. Shows total-sample and mandatory-quota shortfalls separately |
@@ -125,13 +125,14 @@ Submission status: the repository is private, and publication and judging are st
 
 ### One backend, two consumers
 
-The dashboard and the copilot call the **same 32 backend methods** through the Gateway:
+GraftCode Gateway exposes **32 backend methods**, both to the dashboard (through the generated Graft
+client) and as native MCP tools:
 
 - 21 read methods and 4 preview methods in `FieldworkService` (they never change data);
 - 7 methods that change data in `FieldworkOperations`, each requiring a signed, single-use operator
   grant that only the trusted web server can issue.
 
-The copilot is given only **10 of them**, all read-only (for example `getDeliveryForecast`,
+The copilot can access only the **10 explicitly allowlisted read-only methods** (for example `getDeliveryForecast`,
 `getQuotaIntelligence`, `getRecoveryOptions` and `simulateRecoveryScenario`). Because both consumers
 reach the same deterministic code, a figure the AI cites is the figure the dashboard shows.
 
@@ -264,8 +265,9 @@ The demo workspace tells its synthetic story as of a fixed **demo reference time
 The non-extension options (confirmed vendor capacity, then the lowest known cost) are **still
 infeasible**. A **hypothetical 72-hour extension** combined with confirmed incremental vendor capacity
 (120 completes) projects 810 and closes the gap, at an incremental cost of EUR 492. It is feasible only
-with **client approval and budget confirmation**, which have not been given, and only under the
-assumptions the simulator lists.
+with **client approval** of the extension, **budget confirmation** and **commercial approval** of the
+EUR 492 incremental cost, none of which has been given, and only under the assumptions the simulator
+lists.
 
 The extension scenario is shown in **mock mode**. The validated live run (L01, run 3) evaluated the
 two non-extension scenarios only.
