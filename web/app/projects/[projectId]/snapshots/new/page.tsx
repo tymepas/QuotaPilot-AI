@@ -91,7 +91,7 @@ export default async function RecordSnapshotPage({ params }: { params: Promise<{
 
         <FormSection
           title="Observation"
-          description={`When the source observed these figures, not when you enter them. The time of entry is recorded separately by the server. Latest snapshot: ${formatDateTime(observed.asOf)}. This workspace's clock reads ${formatDateTime(performance.referenceTime)}.`}
+          description={`When the source observed these figures, not when you enter them. The time of entry is recorded separately by the server. Latest snapshot: ${formatDateTime(observed.asOf)}. Figures are evaluated as of ${formatDateTime(performance.referenceTime)} (this workspace's reference time).`}
         >
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <Field label="Observed at (UTC)" name="snapshotAt" type="datetime-local" required

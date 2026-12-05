@@ -1,9 +1,10 @@
 import type { Metadata } from "next";
-import { capacityBasisLabel, FindingList, Note, TableWrap, td, th } from "@/components/analytics/common";
+import { capacityBasisLabel, FindingList, Note, QuotaCellRef, ShareBar, TableWrap, td, th } from "@/components/analytics/common";
 import { loadProject, ProjectFailure, ProjectFrame } from "@/components/analytics/ProjectFrame";
 import { Card, CardHeader, EmptyState } from "@/components/ui";
 import { formatAge, formatCount, formatDateTime, formatMoney, formatPace, formatPct, formatReported, UNKNOWN } from "@/lib/format";
-import { getDeliveryForecast, getVendorIntelligence } from "@/lib/server/fieldwork";
+import { getDeliveryForecast, getProjectDetails, getVendorIntelligence } from "@/lib/server/fieldwork";
+import { quotaCellNames, type QuotaCellNames } from "@/lib/quotas";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Vendor intelligence" };
@@ -21,11 +22,15 @@ export default async function VendorsPage({ params }: { params: Promise<{ projec
   const { projectId } = await params;
   const id = decodeURIComponent(projectId);
   const result = await loadProject(async () => {
-    const [vendors, forecast] = await Promise.all([getVendorIntelligence(id), getDeliveryForecast(id)]);
-    return { v: vendors.data, risk: forecast.data.risk };
+    const [vendors, forecast, cellNames] = await Promise.all([
+      getVendorIntelligence(id), getDeliveryForecast(id),
+      // Quota cell names come from the project's own quota definitions; unresolved cells keep their ID.
+      getProjectDetails(id).then((r): QuotaCellNames => quotaCellNames(r.data.project.quotaGroups), (): QuotaCellNames => ({})),
+    ]);
+    return { v: vendors.data, risk: forecast.data.risk, cellNames };
   });
   if (!result.ok) return <ProjectFailure result={result} title="Vendor intelligence" />;
-  const { v, risk } = result.data;
+  const { v, risk, cellNames } = result.data;
   const commitments = v.vendors.flatMap((vendor) => vendor.commitments.map((c) => ({ ...c, vendorName: vendor.vendorName })));
 
   return (
@@ -43,7 +48,7 @@ export default async function VendorsPage({ params }: { params: Promise<{ projec
           </Card>
 
           <Card>
-            <CardHeader title="Vendor performance" description="Latest cumulative vendor observation. Vendor figures are a separate grain from project snapshots and are never added to them." />
+            <CardHeader title="Vendor performance" description="Latest cumulative vendor observation. Vendor figures are a separate grain from project snapshots and are never added to them. The bar shows each vendor's own allocation filled; it is not a ranking or a vendor score." />
             <TableWrap label="Vendor performance" testId="vendor-table">
               <thead>
                 <tr>
@@ -58,7 +63,14 @@ export default async function VendorsPage({ params }: { params: Promise<{ projec
                     <tr key={vendor.vendorId} data-testid={`vendor-row-${vendor.vendorId}`} data-reporting={vendor.coverage.reporting ? "true" : "false"}>
                       <td className={td}><span className="font-medium text-navy-900">{vendor.vendorName}</span><span className="block font-mono text-[11px] text-slate-400">{vendor.vendorId}</span></td>
                       <td className={td}>{formatReported(vendor.capacityBreakdown.allocatedCompletes)}</td>
-                      <td className={td} data-testid="vendor-valid">{l ? formatCount(l.validCompletes) : "Not reported"}<span className="block text-xs text-slate-500">{l && l.allocationFilledPct !== null ? `${formatPct(l.allocationFilledPct)} of allocation` : ""}</span></td>
+                      <td className={`${td} min-w-36`} data-testid="vendor-valid">{l ? formatCount(l.validCompletes) : "Not reported"}
+                        {l && l.allocationFilledPct !== null ? (
+                          <span data-testid="vendor-allocation-progress" className="mt-1 block">
+                            <span className="block text-xs text-slate-500">{formatCount(l.validCompletes)} / {formatReported(vendor.capacityBreakdown.allocatedCompletes)} · {formatPct(l.allocationFilledPct)} of allocation</span>
+                            <span className="mt-1 block max-w-32"><ShareBar pct={l.allocationFilledPct} label={`${vendor.vendorName}: share of allocation delivered`} /></span>
+                          </span>
+                        ) : null}
+                      </td>
                       <td className={td}>{formatCount(vendor.capacityBreakdown.remainingAllocation)}</td>
                       <td className={td} data-testid="vendor-rejection">{l ? (l.rejectionRatePct === null ? "Not reported" : <>{formatPct(l.rejectionRatePct)}<span className="block text-xs text-slate-500">{formatCount(l.rejectedCompletes)} of {formatCount(l.grossCompletes)} gross{vendor.graded.rejection === false ? " · low volume" : ""}</span></>) : "—"}</td>
                       <td className={td}>{l ? (l.calculatedIncidencePct === null ? <span className="text-xs text-slate-500">Not calculable</span> : <>{formatPct(l.calculatedIncidencePct)}<span className="block text-xs text-slate-500">{formatCount(l.incidenceDenominator)} screened</span></>) : "—"}</td>
@@ -105,7 +117,7 @@ export default async function VendorsPage({ params }: { params: Promise<{ projec
                   <tbody>
                     {commitments.map((c) => (
                       <tr key={c.commitmentId} data-testid={`commitment-${c.commitmentId}`} data-status={c.status}>
-                        <td className={td}><span className="font-mono text-xs">{c.commitmentId}</span><span className="block text-xs text-slate-500">{c.vendorName} · {c.scope === "QUOTA_CELL" ? `cell ${c.quotaCellId}` : "whole project"}</span></td>
+                        <td className={td}><span className="font-mono text-xs">{c.commitmentId}</span><span className="block text-xs text-slate-500">{c.vendorName} · {c.scope === "QUOTA_CELL" && c.quotaCellId ? <QuotaCellRef cellId={c.quotaCellId} names={cellNames} /> : "whole project"}</span></td>
                         <td className={td}><span className={`rounded-full px-2 py-0.5 text-xs font-semibold ring-1 ring-inset ${STATUS_STYLE[c.status]}`}>{c.status.charAt(0) + c.status.slice(1).toLowerCase()}</span><span data-testid="capacity-basis" data-basis={c.capacityBasis ?? "UNDECLARED"} className="mt-1 block text-[11px] text-slate-600">{capacityBasisLabel(c.capacityBasis)}</span></td>
                         <td className={td}>{c.additionalValidCompletes === null ? "Unknown" : `+${formatCount(c.additionalValidCompletes)}`}</td>
                         <td className={`${td} text-xs`}>{c.deliverBy ? formatDateTime(c.deliverBy) : "—"}<span className="block text-slate-500">{TIMING[c.timing]}</span></td>

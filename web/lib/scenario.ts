@@ -15,6 +15,13 @@ const many = (params: Params, key: string): string[] => {
 };
 
 export const REQUEST_ROWS = [1, 2] as const;
+
+/** A "date and time (UTC)" field value as the ISO 8601 UTC text the backend expects. Anything else passes through for the backend to report. */
+function utcText(value: string): string {
+  if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(value)) return `${value}:00Z`;
+  if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}$/.test(value)) return `${value}Z`;
+  return value;
+}
 export const EXTENSION_HOURS = [0, 12, 24, 48, 72, 96, 120, 168, 240, 336] as const;
 
 /** True when the form asked for a simulation. */
@@ -34,7 +41,7 @@ export function scenarioFromParams(projectId: string, params: Params): Record<st
     const optional: Record<string, string> = {};
     for (const [field, key] of [["quotaCellId", `rq_${row}`], ["cpi", `rc_${row}`], ["currency", `rcur_${row}`], ["cpiBasis", `rb_${row}`], ["deliverBy", `rd_${row}`]] as const) {
       const value = one(params, key);
-      if (value) optional[field] = value;
+      if (value) optional[field] = field === "deliverBy" ? utcText(value) : value;
     }
     actions.push({ type: "REQUEST_ADDITIONAL", vendorId, completes, ...optional });
   }
@@ -73,6 +80,7 @@ export function paramsFromActions(actions: Array<Record<string, unknown>>, revis
       row += 1;
       q.set(`rv_${row}`, String(a.vendorId));
       q.set(`rn_${row}`, String(a.completes));
+      if (typeof a.deliverBy === "string" && a.deliverBy) q.set(`rd_${row}`, a.deliverBy.slice(0, 16));
     }
   }
   return q.toString();

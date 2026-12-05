@@ -14,7 +14,8 @@ test.describe("Operator access", () => {
     const mode = page.getByTestId("runtime-mode");
     await expect(mode).toHaveAttribute("data-mode", "test");
     await expect(mode).toHaveAttribute("data-clock", "TEST_CLOCK");
-    await expect(mode).toContainText("Test clock: 3 Dec 2026, 09:00 UTC");
+    // Final demo usability: the fixed clock is named "reference time" in plain language.
+    await expect(mode).toContainText("Test reference time: 3 Dec 2026, 09:00 UTC");
     await expect(mode).not.toContainText("Live system clock");
   });
 

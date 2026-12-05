@@ -69,6 +69,15 @@ export function ProjectTable({ projects }: { projects: ProjectSummary[] }) {
                 <td className="px-2.5 py-3.5">
                   <RiskBadge level={project.riskLevel} label={project.riskLabel} />
                   {project.primaryReason ? <p className="mt-1.5 max-w-64 text-xs leading-snug text-slate-600">{project.primaryReason}</p> : null}
+                  <Link
+                    href={`${projectHref(project.projectId)}#risk-explanation`}
+                    data-testid={`risk-why-${project.projectId}`}
+                    aria-label={`Why ${project.projectId} is ${project.riskLabel.toLowerCase()}`}
+                    prefetch={false}
+                    className="mt-1 inline-block text-xs font-semibold text-teal-700 hover:text-teal-800"
+                  >
+                    Why {project.riskLabel.toLowerCase()}?
+                  </Link>
                 </td>
                 <td className="px-2.5 py-3.5"><Progress project={project} /></td>
                 <td data-testid="cell-outstanding" className="px-2.5 py-3.5 text-right font-medium text-slate-900">{formatCount(project.remainingSample)}</td>

@@ -3,6 +3,7 @@ import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import storeModule from '../src/store.js';
 import resetModule from '../tools/reset-data.js';
+import seedModule from '../tools/build-seed.js';
 import { codeOf, createHarness, errorOf, freshSeed } from './helpers/harness.js';
 
 const store = storeModule;
@@ -20,14 +21,16 @@ const rename = (name = 'Renamed', extra = {}) => (dataset) => {
   return { result: name, audit: auditRecord(), ...extra };
 };
 const seedText = () => `${JSON.stringify(freshSeed(), null, 2)}\n`;
+/** The demo workspace seed: the fixture story as of the demo reference time (tools/build-seed.js). */
+const demoSeedText = (referenceTime) => `${JSON.stringify(seedModule.buildDemoSeed(referenceTime), null, 2)}\n`;
 /**
  * A reset writes the seed as a NEW store instance (Phase 3): exactly the seed, plus a fresh
  * random store generation, so approvals given for the replaced store are refused afterwards.
  */
-function expectSeedAsNewStoreInstance(file) {
+function expectSeedAsNewStoreInstance(file, expectedText = seedText()) {
   const { storeGeneration, ...rest } = JSON.parse(fs.readFileSync(file, 'utf8'));
   expect(storeGeneration).toMatch(/^gen_[0-9a-f-]{36}$/);
-  expect(`${JSON.stringify(rest, null, 2)}\n`).toBe(seedText());
+  expect(`${JSON.stringify(rest, null, 2)}\n`).toBe(expectedText);
   return storeGeneration;
 }
 
@@ -129,11 +132,13 @@ describe('loadDataset', () => {
     expect(location).toMatchObject({ mode: 'test', kind: 'TEST_STORE' });
     expect(dataset).toEqual(freshSeed());
   });
-  it('demo mode serves the committed seed until the workspace file exists, and creates nothing by reading', () => {
+  it('demo mode serves the committed demo seed until the workspace file exists, and creates nothing by reading', () => {
     h = createHarness({ mode: 'demo', seed: false });
     const { dataset, source } = store.loadDataset();
     expect(source).toBe('SEED');
-    expect(dataset).toEqual(JSON.parse(fs.readFileSync(store.SEED_FILE, 'utf8')));
+    // The demo workspace tells the fixture story as of the demo reference time, not the fixture's.
+    expect(dataset).toEqual(JSON.parse(fs.readFileSync(store.DEMO_SEED_FILE, 'utf8')));
+    expect(dataset.referenceTime).toBe('2026-12-05T05:00:00Z');
     expect(dataset.datasetId).toBe('quotapilot-synthetic-phase1');
     expect(h.files()).toEqual([store.TEST_MARKER]);
   });
@@ -717,12 +722,35 @@ describe('tools/reset-data.js', () => {
     const out = quiet();
     const previous = fs.readFileSync(h.file);
     expect(resetMain(['--demo', '--confirm'])).toBe(0);
-    expectSeedAsNewStoreInstance(h.file);
+    // A demo workspace is restored to the demo seed (the demo reference time), not the test fixture.
+    expectSeedAsNewStoreInstance(h.file, demoSeedText());
+    expect(JSON.parse(fs.readFileSync(h.file, 'utf8')).referenceTime).toBe('2026-12-05T05:00:00Z');
     const backups = h.files().filter((name) => /^fieldwork\.backup-.+\.json$/.test(name));
     expect(backups).toHaveLength(1);
     expect(fs.readFileSync(path.join(h.dir, backups[0])).equals(previous)).toBe(true);
     expect(printed(out.log)).toContain('8 projects, 52 snapshots');
     expect(printed(out.log)).not.toContain(h.dir);
+  });
+  it('--demo --confirm --reference-time restores the demo story as of a chosen reference time', () => {
+    h = createHarness({ mode: 'demo', seed: freshSeed() });
+    expect(store.resolveStore().dir).toBe(h.dir);
+    const out = quiet();
+    expect(resetMain(['--demo', '--confirm', '--reference-time=2026-12-05T07:00:00Z'])).toBe(0);
+    expectSeedAsNewStoreInstance(h.file, demoSeedText('2026-12-05T07:00:00Z'));
+    expect(printed(out.log)).toContain('demo reference time 2026-12-05T07:00:00Z');
+  });
+  it('refuses an invalid --reference-time and never applies one to a test store', () => {
+    h = createHarness({ mode: 'demo', seed: freshSeed() });
+    const out = quiet();
+    const before = h.fingerprint();
+    expect(resetMain(['--demo', '--confirm', '--reference-time=5 Dec 2026'])).toBe(1);
+    expect(h.fingerprint()).toBe(before);
+    h.cleanup();
+    h = createHarness();
+    const testBefore = h.fingerprint();
+    expect(resetMain(['--reference-time=2026-12-05T05:00:00Z'])).toBe(1);
+    expect(h.fingerprint()).toBe(testBefore);
+    expect(printed(out.error)).toContain('Test stores always use the fixture seed');
   });
   it('never resets the operational store, whatever flags are given', () => {
     const operational = store.emptyDataset('quotapilot-operational');

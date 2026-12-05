@@ -290,7 +290,7 @@ the firewall rule), dashboard (Next.js on 127.0.0.1:3000). The firewall rule
 1. `git status`: on `feature/phase-4-hackathon-readiness` (or `main` if merged), clean apart from reviewed work.
 2. `npm run network:check`: exits 0 ("isolation verified").
 3. `npm run gateway:status`; if not running, `npm run gateway:start` and wait for "ready". Check "changes: ENABLED" only if recording an action is planned.
-4. `npm run dev`; open <http://127.0.0.1:3000>. Header: "Gateway connected · Graft + MCP (32 tools)", "Demo workspace · Fixed demo clock: 3 Dec 2026, 09:00 UTC", the copilot badge "Mock mode".
+4. `npm run dev`; open <http://127.0.0.1:3000>. Header: "Gateway connected · Graft + MCP (32 tools)", "Demo workspace · Demo reference time: 5 Dec 2026, 05:00 UTC" (after the refresh below; before it, 3 Dec 2026, 09:00 UTC with the same figures), the copilot badge "Mock mode".
 5. Walk through `docs/DEMO_SCRIPT.md` once without signing in. Run the QP-2602 investigation; it should show 10 real native MCP tool calls.
 6. Confirm the demo workspace is unchanged: Recovery Actions shows "0 of 0 recorded"; the Command Centre shows QP-2602 first.
 7. Sign in once as operator **off camera** to confirm the access code works, then sign out. Never type the code while screen sharing or recording; the field is masked, but keystrokes and password managers can show.
@@ -298,6 +298,26 @@ the firewall rule), dashboard (Next.js on 127.0.0.1:3000). The firewall rule
 9. Charge, and keep a copy of the screenshots in `test-results/screenshots/demo-*.png` as a fallback slide set (they come from the isolated test store with the seed's figures).
 10. Record the demonstration once (mock mode, no action recorded, access code never on screen) as a fallback video, and set up and test the mobile hotspot.
 11. If you will use the production-style start at the venue, sign in once under it now; that path was not exercised.
+
+**Refreshing the demo workspace to the 5 December reference time (needs the product owner's approval):**
+
+The demo workspace keeps serving its saved file (`services/fieldwork/data/fieldwork.json`) until it is
+replaced, so the new demo seed (`data/demo-seed.json`, reference time 5 December 2026 05:00 UTC) shows
+only after a reset. Inspected on 5 December 2026 before any change: revision 0, no audit event, no
+recovery action, no import, no soft-launch review, no store generation; its content equals the
+fixture seed, so no operator-created record would be lost. The reset still replaces the file and
+gives the workspace a new store generation, so it is done only with approval:
+
+1. `npm run gateway:status`: running, mode demo. Leave it running (it reads the file on every call).
+2. Optional extra copy: `Copy-Item services/fieldwork/data/fieldwork.json services/fieldwork/data/fieldwork.pre-refresh.json`.
+3. `npm run demo:reset -- --confirm`. It first copies the current file to
+   `fieldwork.backup-<timestamp>.json` beside it, then writes the demo seed (8 projects, 52 snapshots,
+   "demo reference time 2026-12-05T05:00:00Z"). Another reference time can be chosen with
+   `--reference-time=2026-12-05T07:00:00Z` (whole minutes, UTC); every synthetic timestamp moves with it.
+4. Reload the dashboard: "Demo reference time: 5 Dec 2026, 05:00 UTC"; 7 active projects, 3,025 of
+   5,300, 4 need attention, 6 fresh and 1 stale; QP-2602 first, shortfall 231.
+5. To undo: stop nothing, copy the backup back over `fieldwork.json`, then run
+   `npm run store:rotate-generation -- --confirm`.
 
 **At the venue:**
 

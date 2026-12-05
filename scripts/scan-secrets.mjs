@@ -69,7 +69,8 @@ const PROHIBITED_PATHS = [
   { rule: "key file", pattern: /\.(pem|key|p12|pfx)$/i },
   { rule: "operator access code file", pattern: /(^|\/)operator-access-code\.txt$/ },
   { rule: "session secret file", pattern: /(^|\/)session-secret$/ },
-  { rule: "runtime data store", pattern: /^services\/fieldwork\/data\/(?!seed\.json$)/ },
+  // Only the two generated, synthetic seeds are committed: the test fixture and the demo workspace seed.
+  { rule: "runtime data store", pattern: /^services\/fieldwork\/data\/(?!(?:seed|demo-seed)\.json$)/ },
   { rule: "environment file", pattern: /(^|\/)\.env(\.(?!example$)[^/]*)?$/ },
 ];
 

@@ -2,9 +2,12 @@ import { Clock, LockKeyhole, LogIn, LogOut, ShieldCheck, UserRound } from "lucid
 import Link from "next/link";
 import { connection } from "next/server";
 import { signOutAction } from "@/app/actions";
-import { CLOCK_LABELS, formatDateTime, MODE_LABELS } from "@/lib/format";
+import { CLOCK_LABELS, CLOCK_NOTES, formatDateTime, MODE_LABELS } from "@/lib/format";
 import { getServiceHealth } from "@/lib/server/fieldwork";
 import { csrfTokenFor, getSession } from "@/lib/server/session";
+
+/** Why operator sign-in exists, in one sentence (also on the sign-in page). */
+export const SIGN_IN_PURPOSE = "Sign in as an operator to register projects, update fieldwork data and approve internal recovery actions. Viewing data and running investigations need no sign-in.";
 
 const chip = "inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium ring-1 ring-inset";
 
@@ -31,6 +34,7 @@ export async function RuntimeBar() {
               data-testid="runtime-mode"
               data-mode={health.mode}
               data-clock={health.clock.mode}
+              title={CLOCK_NOTES[health.clock.mode]}
               className={`${chip} ${health.clock.fixed ? "bg-indigo-50 text-indigo-900 ring-indigo-200" : "bg-white text-slate-700 ring-slate-300"}`}
             >
               <Clock aria-hidden className="size-3.5" />
@@ -68,10 +72,22 @@ export async function RuntimeBar() {
           </button>
         </form>
       ) : (
-        <Link href="/sign-in" data-testid="operator-status" data-signed-in="false" className="inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-xs font-semibold text-teal-700 hover:bg-white hover:text-teal-800">
-          <LogIn aria-hidden className="size-3.5" />
-          Operator sign-in
-        </Link>
+        <div className="flex items-center gap-2">
+          <span id="operator-sign-in-help" data-testid="operator-sign-in-help" className="hidden text-xs text-slate-500 lg:inline">
+            Monitoring and investigations need no sign-in. Sign in to change data.
+          </span>
+          <Link
+            href="/sign-in"
+            data-testid="operator-status"
+            data-signed-in="false"
+            aria-describedby="operator-sign-in-help"
+            title={SIGN_IN_PURPOSE}
+            className="inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-xs font-semibold text-teal-700 hover:bg-white hover:text-teal-800"
+          >
+            <LogIn aria-hidden className="size-3.5" />
+            Operator sign-in
+          </Link>
+        </div>
       )}
     </div>
   );

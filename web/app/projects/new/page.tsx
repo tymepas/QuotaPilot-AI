@@ -84,7 +84,7 @@ export default async function RegisterProjectPage() {
 
         <FormSection
           title="Fieldwork status and schedule"
-          description={`The survey must already be in fieldwork. Times are entered in UTC and shown again in the project's time zone. This workspace's clock reads ${formatDateTime(options.clock.referenceTime)}.`}
+          description={`The survey must already be in fieldwork. Times are entered in UTC and shown again in the project's time zone. Figures are evaluated as of ${formatDateTime(options.clock.referenceTime)} (this workspace's reference time).`}
         >
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
             <SelectField label="Current fieldwork stage" name="fieldworkStage" required options={stages} hint="A completed survey cannot be registered." />

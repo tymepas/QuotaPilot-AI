@@ -16,11 +16,16 @@ Fieldwork Copilot and human-approved internal recovery actions) is complete and 
 (pull request 3, merge commit `53f983c`, tree identical to the verified `5c9156e`); see
 `docs/PHASE3_AI_COPILOT.md`. It runs in mock mode and live-model quality is unverified. **Phase 4
 (hackathon readiness) is complete and merged into `main`** (pull request 4, merge commit `1f08096`).
-Two authorised live runs of L01 (`gpt-6.1-terra`, 4 December 2026) were both **rejected by
-validation** (`SIMULATION_NOT_FOUND`, then `SIMULATION_MISMATCH`); the simulation-reference fix is
-merged (pull request 5, `f593301`) and the authoritative-output contract is on
-`fix/authoritative-simulation-output`. Every further paid run needs a new, explicit approval. See "Live evaluation L01" in `docs/DEVELOPMENT_PROGRESS.md`. See
-`docs/HACKATHON_READINESS.md`. Check `docs/DEVELOPMENT_PROGRESS.md` before starting work, and update
+The first two authorised live runs of L01 (`gpt-6.1-terra`, 4 December 2026) were **rejected by
+validation** (`SIMULATION_NOT_FOUND`, then `SIMULATION_MISMATCH`); after the simulation-reference fix
+(pull request 5, `f593301`) and the authoritative-output contract (pull request 6, merge commit
+`601d0cd`), the third run was **COMPLETED and VALIDATED**. One validated case does not establish
+broader live-model reliability. Every further paid run needs a new, explicit approval. See "Live
+evaluation L01" in `docs/DEVELOPMENT_PROGRESS.md` and `docs/HACKATHON_READINESS.md`.
+**Final demo usability** (demo reference time 5 December 2026 05:00 UTC, plain-language risk,
+finding, quota and recovery presentation) is on `fix/final-demo-usability`. The demo workspace seed
+is `services/fieldwork/data/demo-seed.json` (the fixture story moved as one, see
+`tools/build-seed.js`); tests keep the fixture `seed.json` (3 December 2026 09:00 UTC). Check `docs/DEVELOPMENT_PROGRESS.md` before starting work, and update
 it when you finish.
 
 ## Architecture rules (do not break these)

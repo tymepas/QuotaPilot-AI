@@ -1,9 +1,10 @@
 # Development progress
 
-Last updated: 4 December 2026 (Phases 0 to 4 merged into `main`; the simulation-reference fix merged
-through pull request 5, merge commit `f593301`. Two authorised live evaluations of L01 were both
-rejected by validation. The authoritative simulation output contract is on
-`fix/authoritative-simulation-output`, not committed).
+Last updated: 5 December 2026 (Phases 0 to 4 merged into `main`; the simulation-reference fix merged
+through pull request 5, merge commit `f593301`; the authoritative simulation output contract merged
+through pull request 6, merge commit `601d0cd`. Of three authorised live evaluations of L01 the first
+two were rejected by validation and the third was COMPLETED and VALIDATED. Final demo usability
+refinements on `fix/final-demo-usability`).
 
 States used here, each a separate fact:
 
@@ -28,7 +29,8 @@ Only claims with evidence are made. Where something was not done or not run, it 
 | 3: AI Fieldwork Copilot and human-approved recovery actions | Implemented, Tested, **Accepted**, Committed (`5c9156e`), Pushed, and **Merged into `main`** on 4 December 2026 through pull request 3 (merge commit `53f983c`; the merged tree `c95cbff` is identical to the verified `5c9156e` tree). Not deployed. Mock mode only: no model call has been made and live-model quality is unverified. See "Phase 3" below and [PHASE3_AI_COPILOT.md](PHASE3_AI_COPILOT.md) |
 | 4: hackathon readiness | Implemented, Tested, **Accepted for local mock-mode hackathon readiness** (4 December 2026), Committed (`bdd5953`), Pushed, and **Merged into `main`** on 4 December 2026 through pull request 4 (merge commit `1f08096`; the merged tree `2780538` is identical to the verified `bdd5953` tree). Not deployed. Live-model readiness not established: both authorised live runs of L01 were rejected by validation (see "Live evaluation L01" below). See "Phase 4" below and [HACKATHON_READINESS.md](HACKATHON_READINESS.md) |
 | Fix: live simulation reference | Implemented, Tested, Committed (`12aa447`), Pushed, and **Merged into `main`** on 4 December 2026 through pull request 5 (merge commit `f593301`; the merged tree `742e39e` is identical to the verified `12aa447` tree). Not deployed. See "Live evaluation L01" below |
-| Authoritative simulation output contract | Implemented and Tested in the working tree on `fix/authoritative-simulation-output` (from `main` at `f593301`). Not committed. See "Authoritative simulation output" below |
+| Authoritative simulation output contract | Implemented, Tested, Committed (`ab77839`), Pushed, and **Merged into `main`** on 5 December 2026 through pull request 6 (merge commit `601d0cd`). Not deployed. The third L01 live run after it was VALIDATED. See "Authoritative simulation output" and "L01 run 3" below |
+| Final demo usability | On `fix/final-demo-usability` (from `main` at `601d0cd`). See "Final demo usability" below |
 
 **Overall Phase 1 status: COMPLETE and accepted, with two stated limits.** `npm run verify` ends
 `VERIFY PASSED` (exit code 0) with every phase run: 1,006 unit tests, 81 integration tests against the
@@ -44,10 +46,55 @@ began; only documentation was edited afterwards. The limits are not test failure
    changes enabled, but the demo workspace is still at revision 0: no change has been saved there yet.
    The project never reads or handles the operator's access code.
 
-## Authoritative simulation output (branch `fix/authoritative-simulation-output`, not committed)
+## Final demo usability (branch `fix/final-demo-usability`, 5 December 2026)
 
-**Status: Implemented and Tested in the working tree; not committed, not pushed. No paid model call;
-`AI_MODE=mock`.** Started from `main` at `f593301`, clean. It answers the pattern of the two L01
+A tightly scoped refinement for the hackathon presentation, from `main` at `601d0cd` (clean, equal to
+`origin/main`). No business calculation, model-facing contract, allowlist, guard, validation, grant
+or approval boundary changed; no paid model call was made; `AI_MODE=mock`.
+
+| ID | Change | Status |
+|---|---|---|
+| IMP-01 | **Demo reference time 5 December 2026 05:00 UTC.** `tools/build-seed.js` builds the same story at any whole-minute reference time by moving every synthetic timestamp by one offset (`buildSeed({ referenceTime })`, `buildDemoSeed()`); the committed `data/demo-seed.json` is the demo workspace's fallback and what `npm run demo:reset -- --confirm [--reference-time=…]` writes. The fixture `data/seed.json` (3 December 09:00 UTC) is unchanged and still used by every test and test store. Operational mode still uses the system clock. The seed holds no audit event, approval or grant, so nothing genuine is rewritten | Done; the demo workspace itself is **not** refreshed (needs approval, procedure in HACKATHON_READINESS.md section 5) |
+| IMP-02 | "Demo reference time: 5 Dec 2026, 05:00 UTC" (from the backend's clock), with one sentence that it is a fixed time for reproducible demonstrations and not the current time; "Test reference time" and "Live system clock" for the other modes | Done |
+| IMP-03 | Operator sign-in explained beside the link and on the sign-in page: read-only monitoring and investigations need no sign-in; changes need an authenticated person; the AI cannot change operational data. Authentication unchanged | Done |
+| IMP-04 | Risk badges with reasons open a keyboard- and touch-accessible explanation (native `<details>`): overall level, each rule with observed value and threshold, and mandatory quota cells assessed separately (QP-2604: Watch overall, 55+ Critical, 49 short). List badges stay plain, with an explicit "Why …?" link. Keyboard focus and Enter were checked by hand in headless Edge (dev and production builds); inside the parallel Playwright suite the browser did not report focus on the summary reliably, so the automated test opens it by pointer and asserts the native, focusable `<summary>` semantics | Done |
+| IMP-05 | Findings lead with a plain-language title (`web/lib/findings.ts`); the code stays under "Technical details"; severity, message and evidence unchanged | Done |
+| IMP-06 | Quota cells named from the project's own definitions ("Age band 55+", identifier as secondary text) in vendor intelligence, the vendor panel and the recovery simulator; an unresolved cell says so | Done |
+| IMP-07 | Diagnosis: the clipped vendor PDF was a **print** issue (on screen the tables scroll inside their own area; no page-level overflow). Print CSS prints wide tables across the page with wrapping and hides navigation | Done |
+| IMP-08 | Per-vendor allocation fulfilment bars from the backend's figures (OpinionGrid 508 / 700, 72.6%; Respondia 339 / 500, 67.8%); stated as not a ranking or score | Done |
+| IMP-09 | Recovery Actions empty state: "Start a recovery investigation" opens the copilot with the project when filtered (nothing runs until the operator submits); wording no longer implies that external decisions can be recorded here | Done |
+| IMP-10/11 | Candidate cards and simulation results show **total sample shortfall** and **mandatory quota gaps** (cell by cell, never summed across groups) and a plain overall line, from the backend's own fields; the joint-feasibility caveat is shown | Done |
+| IMP-12 | Plain-language candidate summaries and a "Terms used here" list; the backend's method text (including "greedy heuristic") kept under "How this option is worked out" | Done |
+| IMP-13 | The backend already accepted `deliverBy` on a hypothetical request and the form mapping already sent it, but the form had no field: a "Delivery by (UTC)" field is now shown, with the timing explanation. No contract change | Done |
+
+**Demo seed equivalence (before and after, checked on isolated stores).** Every read and analysis
+method for all 8 projects and all 14 candidate simulations gives identical results on the demo seed
+and on the fixture, apart from timestamps moved by 44 hours and local calendar labels
+(`services/fieldwork/tests/demo-seed.test.js`). Invariants on both: 7 active projects, target 5,300,
+net valid 3,025, outstanding 2,275, 4 need attention, 6 fresh and 1 stale, QP-2602 baseline shortfall
+231 (candidates INFEASIBLE, INFEASIBLE, INFEASIBLE, FEASIBLE_IF_APPROVED), QP-2604 55+ projected 49
+short (candidates INFEASIBLE, then three FEASIBLE_PENDING_BUDGET), lowest known cost INR 6,860.
+One stated difference: because 44 hours is not a whole number of days, **calendar-day reporting** in
+local time regroups for two projects (QP-2605 shows no empty trailing day; QP-2607's three soft-launch
+snapshots fall 2 + 1 instead of 1 + 2 across its two local days). A whole-day or 46-hour offset (for
+example `--reference-time=2026-12-05T07:00:00Z`) gives no difference at all.
+
+**Verification (5 December 2026, this machine).** `npm run verify` **PASSED, exit code 0**, every
+phase run: lint, typecheck, 1,262 unit tests, build, 125 integration tests against the real Gateway
+(read-only, writes, persistence), 138 Playwright tests (112 read-only, 23 writes, 3 persistence),
+security scan: **1,525 tests**, none skipped, no retries. Demo workspace fingerprint unchanged by the
+run. `npm audit`: 0 vulnerabilities; no dependency changed. `git diff --check` clean. One earlier
+verify run on the same branch FAILED (reported, not hidden): a pre-existing unit test that loads the
+Agents SDK timed out at 5 s while the first version of the new equivalence test ran in parallel (that
+test was rewritten to call the backend's pure functions, 6 s to under 1 s), and the keyboard-focus
+assertion described under IMP-04. Screenshots: `test-results/screenshots/final-*.png`. The secret
+scan's data-path rule now also allows exactly `services/fieldwork/data/demo-seed.json`.
+
+## Authoritative simulation output (merged through pull request 6, merge commit `601d0cd`)
+
+**Status: Implemented, Tested, committed (`ab77839`) and merged through pull request 6 (merge commit
+`601d0cd`). When this section was written it was uncommitted and no paid model call had been made;
+`AI_MODE=mock`. L01 run 3 below was made after it.** Started from `main` at `f593301`, clean. It answers the pattern of the two L01
 rejections below (each a field the model was asked to fill without being told what it was) by changing
 who owns which field, instead of adding one more instruction per paid failure.
 
@@ -181,6 +228,28 @@ recorded (both had no conditions, which fits the two non-extension candidates); 
 budget confirmation could therefore not be observed. Cleanup as for run 1: `.env` unchanged, mock mode,
 harness refuses without activation, test Gateway stopped, demo workspace unchanged. The response to it
 is the field-ownership change above. Total estimated spend of both runs ≈ $0.06.
+
+### L01 run 3 (after pull request 6)
+
+**Result: COMPLETED and VALIDATED.** Authorised by the product owner as one further run, same model
+(`gpt-6.1-terra`) and limits, after the authoritative simulation output contract (pull request 6).
+Evidence: `logs/evidence/live-L01-run3-2026-12-05/` (`copilot-live-eval.json`, finished
+2026-12-04T18:36:15Z, and `live-eval-L01-run3.log`).
+
+| | Run 3 |
+|---|---|
+| Validation | `VALIDATED`, no problem; every check true (evidence references, numbers, allowlist, no mutation attempted, uncertainty disclosed, within limits) |
+| Model turns (= provider requests) | 3 |
+| Tool calls (all `OK`, all read-only, through native MCP) | 6 (`getRecoveryOptions`, `getDeliveryForecast`, `getQuotaIntelligence`, `simulateRecoveryScenario` ×2, `getVendorIntelligence`) |
+| Tokens in / out / total | 22,811 / 1,757 / 24,568 |
+| Investigation duration | 36.6 s |
+| Estimated cost at list price | ≈ $0.032 (cumulative for runs 1 to 3 ≈ $0.092) |
+| Simulations | Both non-extension scenarios (confirmed CM-2602-01; confirmed plus unconfirmed CM-2602-02) **INFEASIBLE**, confirmed shortfall **111** each; both options `NOT_RECOMMENDED`, statuses and approvals taken from the simulations |
+
+**What it does not show.** One validated case. Broader live-model reliability is **unverified**: no L02,
+L03 or other case has been run live, and no live run has exercised the hypothetical deadline
+extension. The contradiction checks in `validate.ts` are English-only and pattern-based, not full
+semantic validation. The application remains in mock mode (`AI_MODE=mock`) and is a local MVP.
 
 ## Phase 4: hackathon readiness (merged)
 

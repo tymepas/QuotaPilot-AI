@@ -50,3 +50,38 @@ body {
     transition-duration: 0.01ms !important;
   }
 }
+
+/*
+ * Printing (for example "Save as PDF"): a wide table is printed across the page width and
+ * wraps its cells, instead of being clipped by the on-screen horizontal scroll area.
+ * On screen the scroll area stays, so every column remains reachable on small screens.
+ */
+@media print {
+  @page {
+    size: A4 landscape;
+    margin: 10mm;
+  }
+  body {
+    background: white;
+  }
+  .overflow-x-auto {
+    overflow: visible !important;
+  }
+  table {
+    min-width: 0 !important;
+    width: 100% !important;
+    font-size: 8.5pt;
+  }
+  th,
+  td {
+    white-space: normal !important;
+    overflow-wrap: anywhere;
+    padding: 3px 5px !important;
+  }
+  thead {
+    display: table-header-group;
+  }
+  tr {
+    break-inside: avoid;
+  }
+}
