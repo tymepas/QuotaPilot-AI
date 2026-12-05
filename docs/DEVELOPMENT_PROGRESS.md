@@ -4,7 +4,8 @@ Last updated: 5 December 2026 (Phases 0 to 4 merged into `main`; the simulation-
 through pull request 5, merge commit `f593301`; the authoritative simulation output contract merged
 through pull request 6, merge commit `601d0cd`. Of three authorised live evaluations of L01 the first
 two were rejected by validation and the third was COMPLETED and VALIDATED. Final demo usability
-refinements on `fix/final-demo-usability`).
+refinements merged through pull request 7, merge commit `3e2d31f`; demo workspace refreshed and a
+manual walkthrough completed).
 
 States used here, each a separate fact:
 
@@ -30,7 +31,7 @@ Only claims with evidence are made. Where something was not done or not run, it 
 | 4: hackathon readiness | Implemented, Tested, **Accepted for local mock-mode hackathon readiness** (4 December 2026), Committed (`bdd5953`), Pushed, and **Merged into `main`** on 4 December 2026 through pull request 4 (merge commit `1f08096`; the merged tree `2780538` is identical to the verified `bdd5953` tree). Not deployed. Live-model readiness not established: both authorised live runs of L01 were rejected by validation (see "Live evaluation L01" below). See "Phase 4" below and [HACKATHON_READINESS.md](HACKATHON_READINESS.md) |
 | Fix: live simulation reference | Implemented, Tested, Committed (`12aa447`), Pushed, and **Merged into `main`** on 4 December 2026 through pull request 5 (merge commit `f593301`; the merged tree `742e39e` is identical to the verified `12aa447` tree). Not deployed. See "Live evaluation L01" below |
 | Authoritative simulation output contract | Implemented, Tested, Committed (`ab77839`), Pushed, and **Merged into `main`** on 5 December 2026 through pull request 6 (merge commit `601d0cd`). Not deployed. The third L01 live run after it was VALIDATED. See "Authoritative simulation output" and "L01 run 3" below |
-| Final demo usability | On `fix/final-demo-usability` (from `main` at `601d0cd`). See "Final demo usability" below |
+| Final demo usability | Implemented, Tested, Committed (`e16a243`), Pushed, and **Merged into `main`** on 5 December 2026 through pull request 7 (merge commit `3e2d31f`; the merged tree is identical to the verified `e16a243` tree). Not deployed. See "Final demo usability" below |
 
 **Overall Phase 1 status: COMPLETE and accepted, with two stated limits.** `npm run verify` ends
 `VERIFY PASSED` (exit code 0) with every phase run: 1,006 unit tests, 81 integration tests against the
@@ -46,7 +47,7 @@ began; only documentation was edited afterwards. The limits are not test failure
    changes enabled, but the demo workspace is still at revision 0: no change has been saved there yet.
    The project never reads or handles the operator's access code.
 
-## Final demo usability (branch `fix/final-demo-usability`, 5 December 2026)
+## Final demo usability (merged through pull request 7, merge commit `3e2d31f`, 5 December 2026)
 
 A tightly scoped refinement for the hackathon presentation, from `main` at `601d0cd` (clean, equal to
 `origin/main`). No business calculation, model-facing contract, allowlist, guard, validation, grant
@@ -89,6 +90,36 @@ Agents SDK timed out at 5 s while the first version of the new equivalence test 
 test was rewritten to call the backend's pure functions, 6 s to under 1 s), and the keyboard-focus
 assertion described under IMP-04. Screenshots: `test-results/screenshots/final-*.png`. The secret
 scan's data-path rule now also allows exactly `services/fieldwork/data/demo-seed.json`.
+
+**Reported test totals (local, not CI):** 1,262 unit + 125 integration (real Gateway) + 138 Playwright
+= **1,525 passed**.
+
+### Merge, demo refresh and manual walkthrough (5 December 2026)
+
+- **Merge.** Pull request 7 merged with a standard merge commit, conditional on the expected head
+  `e16a243` (merge commit `3e2d31f`). The merged tree is identical to the verified `e16a243` tree, so
+  the full suite was not rerun. The branch is kept.
+- **Demo refresh (authorised by the product owner, run once).** Before it, the workspace held only
+  synthetic seed data: revision 0, no operator-created record, no recovery action, no import, no
+  audit event. Two byte-identical backups of the previous file were kept (the reset tool's own
+  timestamped backup and a separate pre-refresh copy, both git-ignored). `npm run demo:reset --
+  --confirm` ran once; the running Gateway was not restarted (it reads the store on every call).
+  Checked through the Gateway's native MCP endpoint and the dashboard: reference time 5 December
+  2026 05:00 UTC, 32 tools, 7 active projects, 5,300 / 3,025 / 2,275, 4 needing attention, 6 fresh
+  and 1 stale, QP-2602 shortfall 231, QP-2604 55+ projected 49 short, targeted cost INR 6,860, no
+  recorded action. One mock investigation of QP-2602 made 10 real native MCP calls and recorded
+  nothing.
+- **Manual walkthrough (product owner).** Eight modules reviewed: Command Centre, Project
+  Monitoring (with risk explanations), Vendor Intelligence, Recovery Simulator, AI Fieldwork Copilot
+  (mock mode, ten genuine native MCP invocations), Recovery Actions, Register Project and Import Data.
+  - A copilot-proposed internal action, **RA-0001**, was reviewed and recorded by the signed-in
+    operator and then set to **In progress**; the workspace shows **two audit events** for it
+    (revision 2). RA-0001 is an internal follow-up record: client and commercial approvals remain
+    pending and the project's actual deadline did not change.
+  - A project registration was **previewed** successfully; nothing was saved by the preview.
+  - A CSV import referencing an **unregistered project was rejected** by the backend, as designed.
+  - **Not executed manually:** saving a new project registration and a successful CSV import. Both
+    paths are covered by the automated write-phase tests, not by this walkthrough.
 
 ## Authoritative simulation output (merged through pull request 6, merge commit `601d0cd`)
 
