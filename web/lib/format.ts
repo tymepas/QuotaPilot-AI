@@ -103,9 +103,16 @@ export const SOURCE_LABELS: Record<string, string> = {
 };
 
 export const CLOCK_LABELS: Record<string, string> = {
-  DEMO_REFERENCE_TIME: "Fixed demo clock",
-  TEST_CLOCK: "Test clock",
+  DEMO_REFERENCE_TIME: "Demo reference time",
+  TEST_CLOCK: "Test reference time",
   SYSTEM: "Live system clock",
+};
+
+/** One sentence on what each clock means, for people who are not engineers. */
+export const CLOCK_NOTES: Record<string, string> = {
+  DEMO_REFERENCE_TIME: "The synthetic fieldwork data is evaluated against this fixed time, so the demonstration gives the same results every time. It is not the current time.",
+  TEST_CLOCK: "A fixed time set for automated tests, so results are reproducible. It is not the current time.",
+  SYSTEM: "Figures are evaluated against the current time.",
 };
 
 export const MODE_LABELS: Record<string, string> = {

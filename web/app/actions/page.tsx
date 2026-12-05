@@ -7,6 +7,7 @@ import { Card, EmptyState, ErrorPanel, KpiCard, PageHeader } from "@/components/
 import { formatCount, formatDateTime } from "@/lib/format";
 import { toErrorView } from "@/lib/server/errors";
 import { listRecoveryActions } from "@/lib/server/fieldwork";
+import { copilotHref } from "@/lib/copilot/guides";
 
 export const metadata: Metadata = { title: "Recovery actions" };
 export const dynamic = "force-dynamic";
@@ -38,7 +39,7 @@ export default async function ActionsPage({ searchParams }: { searchParams: Sear
     <div data-testid="actions-page" data-total={data.total} className="flex flex-col gap-5">
       <PageHeader
         title="Recovery actions"
-        description="Internal follow-ups that an operator approved from a copilot investigation. Each one is a tracking record: it sent nothing, deployed no sample and changed no deadline, quota, vendor commitment or budget. External decisions stay pending until a person records what happened."
+        description="Internal follow-ups that an operator approved from a copilot investigation. Each one is a tracking record: it sent nothing, deployed no sample and changed no deadline, quota, vendor commitment or budget. Client, vendor and commercial decisions are not tracked in this application yet, so they stay listed as pending; completing an internal task does not mean any of them was approved."
       >
         <Link href="/copilot" className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"><Bot aria-hidden className="size-3.5" />AI Fieldwork Copilot</Link>
       </PageHeader>
@@ -75,7 +76,18 @@ export default async function ActionsPage({ searchParams }: { searchParams: Sear
       {data.actions.length === 0 ? (
         <EmptyState
           title={data.totalRecorded === 0 ? "No action has been recorded" : "No action matches these filters"}
-          message={data.totalRecorded === 0 ? "Run a copilot investigation for a project, review a proposed internal action and confirm it. It will appear here with its evidence and history." : "Change or clear the filters."}
+          message={data.totalRecorded === 0
+            ? "Actions start from a copilot investigation: it can propose an internal follow-up, and a signed-in operator reviews and confirms it before it is recorded here with its evidence. Opening the copilot runs nothing until you choose to investigate."
+            : "Change or clear the filters."}
+          action={data.totalRecorded === 0 || projectId !== "ALL" ? (
+            <Link
+              href={copilotHref(projectId !== "ALL" ? projectId : null, projectId !== "ALL" ? "recovery-options" : "portfolio-attention")}
+              data-testid="actions-start-investigation"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-navy-900 px-4 py-2 text-sm font-semibold text-white hover:bg-navy-800"
+            >
+              <Bot aria-hidden className="size-4" />Start a recovery investigation
+            </Link>
+          ) : null}
         />
       ) : (
         <Card>

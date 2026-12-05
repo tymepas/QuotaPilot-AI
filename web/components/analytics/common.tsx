@@ -4,6 +4,8 @@ import {
 import Link from "next/link";
 import type { ReactNode } from "react";
 import type { CellStatus, Finding, OutcomeStatus, Severity } from "@/lib/schemas";
+import { findingTitle } from "@/lib/findings";
+import { quotaCellText, type QuotaCellNames } from "@/lib/quotas";
 
 /** Status is always icon + label, never colour alone. */
 const SEVERITY: Record<Severity, { label: string; icon: LucideIcon; badge: string; bar: string }> = {
@@ -48,9 +50,9 @@ export function FindingList({ findings, testId = "findings", empty = "No finding
           <div className="flex flex-wrap items-center gap-2">
             <SeverityBadge severity={f.severity} />
             <BasisChip basis={f.basis} />
-            <span className="font-mono text-[11px] text-slate-400">{f.code}</span>
           </div>
-          <p className="mt-1.5 text-sm text-slate-800">{f.message}</p>
+          <p data-testid="finding-title" className="mt-1.5 text-sm font-semibold text-navy-900">{findingTitle(f.code)}</p>
+          <p className="mt-0.5 text-sm text-slate-800">{f.message}</p>
           {f.hypotheses && f.hypotheses.length > 0 ? (
             <details className="mt-1.5 text-xs text-slate-600">
               <summary className="inline-flex cursor-pointer items-center gap-1 font-medium text-slate-700"><Lightbulb aria-hidden className="size-3.5" />Possible factors to investigate (not established causes)</summary>
@@ -59,9 +61,31 @@ export function FindingList({ findings, testId = "findings", empty = "No finding
             </details>
           ) : null}
           {f.nextStep ? <p className="mt-1 text-xs text-slate-600"><span className="font-semibold">Next step:</span> {f.nextStep}</p> : null}
+          <TechnicalCode code={f.code} />
         </li>
       ))}
     </ul>
+  );
+}
+
+/** A quota cell by its human-readable name, with the technical identifier as secondary text. */
+export function QuotaCellRef({ cellId, names }: { cellId: string; names: QuotaCellNames }) {
+  const known = Boolean(names[cellId]);
+  return (
+    <span data-testid="quota-cell-ref" data-cell={cellId}>
+      {known ? quotaCellText(cellId, names) : "Quota cell (label not found)"}
+      {" "}<span className="font-mono text-[10px] text-slate-400">{cellId}</span>
+    </span>
+  );
+}
+
+/** The backend's technical code, kept for diagnosis but out of the way of the plain-language finding. */
+export function TechnicalCode({ code }: { code: string }) {
+  return (
+    <details className="mt-1 text-[11px] text-slate-500">
+      <summary className="cursor-pointer select-none">Technical details</summary>
+      <span data-testid="finding-code" className="font-mono">{code}</span>
+    </details>
   );
 }
 

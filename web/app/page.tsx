@@ -6,7 +6,7 @@ import { RiskDistribution } from "@/components/RiskDistribution";
 import { RiskBadge } from "@/components/status";
 import { CopilotLink } from "@/components/copilot/CopilotLink";
 import { Card, CardHeader, EmptyState, ErrorPanel, KpiCard, PageHeader } from "@/components/ui";
-import { CLOCK_LABELS, formatCount, formatDateTime, formatDay, formatPct, formatRemaining } from "@/lib/format";
+import { CLOCK_LABELS, CLOCK_NOTES, formatCount, formatDateTime, formatDay, formatPct, formatRemaining } from "@/lib/format";
 import { toErrorView, type ErrorView } from "@/lib/server/errors";
 import { getPortfolioIntelligence, getPortfolioOverview, listProjects } from "@/lib/server/fieldwork";
 import type { Meta, Portfolio, PortfolioIntelligence, ProjectSummary } from "@/lib/schemas";
@@ -69,9 +69,9 @@ export default async function CommandCentrePage() {
 
       <div data-testid="reference-clock" className="flex flex-wrap items-center gap-x-5 gap-y-1 rounded-lg border border-slate-200 bg-white px-4 py-2.5 text-xs text-slate-600">
         <span>
-          <span className="font-semibold text-slate-800">As of </span>
+          <span data-testid="reference-label" className="font-semibold text-slate-800">{meta.clockMode && meta.clockMode !== "SYSTEM" ? `${CLOCK_LABELS[meta.clockMode] ?? meta.clockMode}: ` : "As of "}</span>
           <span data-testid="reference-time">{formatDateTime(portfolio.referenceTime)}</span>
-          {meta.clockMode ? <span data-testid="reference-clock-mode" data-clock={meta.clockMode} className="text-slate-500"> ({(CLOCK_LABELS[meta.clockMode] ?? meta.clockMode).toLowerCase()})</span> : null}
+          {meta.clockMode ? <span data-testid="reference-clock-mode" data-clock={meta.clockMode} className="text-slate-500">{meta.clockMode === "SYSTEM" ? ` (${CLOCK_LABELS.SYSTEM.toLowerCase()})` : ""}</span> : null}
         </span>
         <span data-testid="portfolio-freshness">
           <span className="font-semibold text-slate-800">Latest snapshot </span>
@@ -80,6 +80,7 @@ export default async function CommandCentrePage() {
             {" "}· {freshness.counts.FRESH ?? 0} fresh, {freshness.counts.OVERDUE ?? 0} overdue, {freshness.counts.STALE ?? 0} stale, {freshness.counts.NO_DATA ?? 0} without data
           </span>
         </span>
+        {meta.clockMode && CLOCK_NOTES[meta.clockMode] ? <span data-testid="reference-explanation" className="basis-full text-slate-500">{CLOCK_NOTES[meta.clockMode]}</span> : null}
       </div>
 
       <section aria-label="Portfolio KPIs" className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-5">

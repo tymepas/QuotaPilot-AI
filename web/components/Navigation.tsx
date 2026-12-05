@@ -70,7 +70,7 @@ function NavList({ onNavigate }: { onNavigate?: () => void }) {
 /** Fixed sidebar for large screens. */
 export function Sidebar() {
   return (
-    <aside className="fixed inset-y-0 left-0 z-30 hidden w-64 flex-col gap-8 overflow-y-auto bg-navy-900 px-4 py-5 lg:flex">
+    <aside className="fixed inset-y-0 left-0 z-30 hidden w-64 flex-col gap-8 overflow-y-auto bg-navy-900 px-4 py-5 lg:flex print:hidden">
       <div className="px-1"><Brand /></div>
       <NavList />
       <p className="mt-auto px-3 text-[11px] leading-relaxed text-slate-400">
@@ -84,7 +84,7 @@ export function Sidebar() {
 export function MobileNav() {
   const [open, setOpen] = useState(false);
   return (
-    <header className="sticky top-0 z-30 bg-navy-900 lg:hidden">
+    <header className="sticky top-0 z-30 bg-navy-900 lg:hidden print:hidden">
       <div className="flex h-14 items-center justify-between px-4">
         <Brand />
         <button

@@ -67,12 +67,13 @@ export function ErrorPanel({ error }: { error: ErrorView }) {
   );
 }
 
-export function EmptyState({ title, message }: { title: string; message: string }) {
+export function EmptyState({ title, message, action }: { title: string; message: ReactNode; action?: ReactNode }) {
   return (
     <div data-testid="empty-state" className="flex flex-col items-center rounded-xl border border-dashed border-slate-300 bg-white px-6 py-12 text-center">
       <Inbox aria-hidden className="size-8 text-slate-400" />
       <h2 className="mt-3 text-sm font-semibold text-slate-900">{title}</h2>
       <p className="mt-1 max-w-md text-sm text-slate-500">{message}</p>
+      {action ? <div className="mt-4">{action}</div> : null}
     </div>
   );
 }

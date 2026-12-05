@@ -12,8 +12,18 @@
  * interlocked quota of QP-2605, the closing quota of QP-2608 and declared CPI billing bases):
  * no project, snapshot or traffic figure changed.
  *
- *   node tools/build-seed.js          writes data/seed.json
- *   require('./build-seed').buildSeed()   returns the dataset object
+ * One story, two reference times. The story is authored against the FIXTURE reference time
+ * (3 December 2026, 09:00 UTC), which tests, test stores and recorded evidence use and which
+ * never moves. The DEMO workspace tells the same story as of the demonstration day: every
+ * synthetic timestamp (observations, deadlines, commitments, stage history, recorded times) is
+ * moved by the same offset as the reference time, so freshness, time left to each deadline,
+ * rolling pace, commitment validity, quota gaps, risk and recovery outcomes stay the same. Only
+ * calendar labels change. The seed holds no audit events, approvals or grants, so nothing
+ * genuine is rewritten.
+ *
+ *   node tools/build-seed.js          writes data/seed.json (fixture) and data/demo-seed.json (demo)
+ *   require('./build-seed').buildSeed()   returns the fixture dataset object
+ *   require('./build-seed').buildSeed({ referenceTime })   returns the same story as of referenceTime
  */
 const fs = require('node:fs');
 const path = require('node:path');
@@ -21,8 +31,34 @@ const { RULES } = require('../src/rules');
 const { SCHEMA_VERSION } = require('../src/model');
 
 const SEED = 20261205;
-const REFERENCE_TIME = '2026-12-03T09:00:00Z';
+/** Reference time of the deterministic test fixture. Tests depend on it: do not change it. */
+const FIXTURE_REFERENCE_TIME = '2026-12-03T09:00:00Z';
+/** Kept for existing callers: the fixture reference time. */
+const REFERENCE_TIME = FIXTURE_REFERENCE_TIME;
+/** Reference time of the demo workspace seed: 5 December 2026, 10:30 in India (05:00 UTC). */
+const DEMO_REFERENCE_TIME = '2026-12-05T05:00:00Z';
+const ISO_UTC_SECONDS = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/;
 const iso = (ms) => new Date(ms).toISOString().replace('.000Z', 'Z');
+
+/** Moves every ISO 8601 UTC timestamp in a value by deltaMs. Other values are copied unchanged. */
+function shiftTimestamps(value, deltaMs) {
+  if (typeof value === 'string') return ISO_UTC_SECONDS.test(value) ? iso(Date.parse(value) + deltaMs) : value;
+  if (Array.isArray(value)) return value.map((item) => shiftTimestamps(item, deltaMs));
+  if (value !== null && typeof value === 'object') {
+    return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, shiftTimestamps(item, deltaMs)]));
+  }
+  return value;
+}
+
+/** The offset that moves the fixture story to a reference time. Refuses anything but a whole-minute ISO 8601 UTC time. */
+function referenceShiftMs(referenceTime) {
+  if (typeof referenceTime !== 'string' || !ISO_UTC_SECONDS.test(referenceTime) || Number.isNaN(Date.parse(referenceTime))) {
+    throw new Error('The demo reference time must be an ISO 8601 UTC time such as 2026-12-05T05:00:00Z.');
+  }
+  const delta = Date.parse(referenceTime) - Date.parse(FIXTURE_REFERENCE_TIME);
+  if (delta % 60000 !== 0) throw new Error('The demo reference time must be a whole minute.');
+  return delta;
+}
 
 /** mulberry32: small deterministic PRNG. */
 function createRandom(seed) {
@@ -356,7 +392,24 @@ const SEED_SOURCE = Object.freeze({ kind: 'SEED', importId: null, requestId: nul
 // The seed records each observation as stored 20 minutes after the source observed it.
 const recordedAfter = (at) => iso(Date.parse(at) + 20 * 60000);
 
-function buildSeed() {
+/**
+ * The synthetic dataset. Without options it is the fixture, as of FIXTURE_REFERENCE_TIME.
+ * With { referenceTime } it is the same story with every timestamp moved by the same offset.
+ * @param {{ referenceTime?: string }} [options]
+ */
+function buildSeed(options = {}) {
+  const referenceTime = options.referenceTime ?? FIXTURE_REFERENCE_TIME;
+  const deltaMs = referenceShiftMs(referenceTime);
+  const fixture = buildFixture();
+  return deltaMs === 0 ? fixture : shiftTimestamps(fixture, deltaMs);
+}
+
+/** The demo workspace seed: the fixture story as of DEMO_REFERENCE_TIME. */
+function buildDemoSeed(referenceTime = DEMO_REFERENCE_TIME) {
+  return buildSeed({ referenceTime });
+}
+
+function buildFixture() {
   const random = createRandom(SEED);
   const projects = [];
   const snapshots = [];
@@ -547,19 +600,26 @@ function buildSeed() {
   });
 }
 
+/** The test fixture seed (FIXTURE_REFERENCE_TIME). */
 const SEED_FILE = path.join(__dirname, '..', 'data', 'seed.json');
+/** The demo workspace seed (DEMO_REFERENCE_TIME): served in demo mode until the workspace is first saved. */
+const DEMO_SEED_FILE = path.join(__dirname, '..', 'data', 'demo-seed.json');
 
 if (require.main === module) {
   const { validateStoreDocument } = require('../src/store');
-  const dataset = buildSeed();
-  const problems = validateStoreDocument(dataset);
-  if (problems.length > 0) {
-    console.error(`The generated seed is not valid:\n  ${problems.join('\n  ')}`);
-    process.exit(1);
+  for (const [file, dataset] of [[SEED_FILE, buildSeed()], [DEMO_SEED_FILE, buildDemoSeed()]]) {
+    const problems = validateStoreDocument(dataset);
+    if (problems.length > 0) {
+      console.error(`The generated seed is not valid:\n  ${problems.join('\n  ')}`);
+      process.exit(1);
+    }
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, `${JSON.stringify(dataset, null, 2)}\n`);
+    console.log(`Wrote ${dataset.projects.length} projects, ${dataset.snapshots.length} snapshots, ${dataset.quotaObservations.length} quota observations and ${dataset.vendorObservations.length} vendor observations to data/${path.basename(file)} (reference time ${dataset.referenceTime})`);
   }
-  fs.mkdirSync(path.dirname(SEED_FILE), { recursive: true });
-  fs.writeFileSync(SEED_FILE, `${JSON.stringify(dataset, null, 2)}\n`);
-  console.log(`Wrote ${dataset.projects.length} projects, ${dataset.snapshots.length} snapshots, ${dataset.quotaObservations.length} quota observations and ${dataset.vendorObservations.length} vendor observations to data/seed.json`);
 }
 
-module.exports = { buildSeed, SEED_FILE, SEED, REFERENCE_TIME };
+module.exports = {
+  buildSeed, buildDemoSeed, shiftTimestamps, referenceShiftMs,
+  SEED_FILE, DEMO_SEED_FILE, SEED, REFERENCE_TIME, FIXTURE_REFERENCE_TIME, DEMO_REFERENCE_TIME,
+};

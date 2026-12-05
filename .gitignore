@@ -10,9 +10,10 @@ playwright-report/
 test-results/
 coverage/
 
-# Runtime data stores, their backups, locks and temporary files (the committed seed is data/seed.json)
+# Runtime data stores, their backups, locks and temporary files (the committed seeds are data/seed.json and data/demo-seed.json)
 services/fieldwork/data/*
 !services/fieldwork/data/seed.json
+!services/fieldwork/data/demo-seed.json
 
 # Local security material: operator record, session secret, grant signing keys
 .quotapilot/

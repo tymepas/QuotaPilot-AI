@@ -1,7 +1,9 @@
 import { FlaskConical, Play, RotateCcw } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
-import { capacityBasisLabel, CellStatusBadge, Note, OutcomeBadge, OutcomeConditions, TableWrap, td, th } from "@/components/analytics/common";
+import { capacityBasisLabel, CellStatusBadge, Note, OutcomeBadge, OutcomeConditions, QuotaCellRef, TableWrap, td, th } from "@/components/analytics/common";
+import { findingTitle } from "@/lib/findings";
+import { quotaCellNames, type QuotaCellNames } from "@/lib/quotas";
 import { loadProject, ProjectFailure, ProjectFrame } from "@/components/analytics/ProjectFrame";
 import { inputClass, primaryButton, secondaryButton } from "@/components/forms";
 import { Card, CardHeader, ErrorPanel } from "@/components/ui";
@@ -17,7 +19,7 @@ export const metadata: Metadata = { title: "Recovery simulator" };
 const NOTICE = "Simulation only. No operational changes have been applied.";
 const TIER: Record<string, { label: string; style: string }> = {
   CONFIRMED: { label: "Confirmed", style: "bg-emerald-50 text-emerald-800 ring-emerald-200" },
-  CONDITIONAL: { label: "Conditional", style: "bg-amber-50 text-amber-900 ring-amber-200" },
+  CONDITIONAL: { label: "Conditional (not yet confirmed)", style: "bg-amber-50 text-amber-900 ring-amber-200" },
   NOT_COUNTED: { label: "Not counted", style: "bg-slate-100 text-slate-700 ring-slate-300" },
 };
 const ELIGIBILITY: Record<string, string> = { CONFIRMED_ELIGIBLE: "Confirmed incremental, before the deadline", CONDITIONAL: "Conditional", NOT_COUNTABLE: "Not countable" };
@@ -29,7 +31,79 @@ const SPEC_LABEL: Record<string, string> = {
   MET: "Met", CLOSED_UNMET: "Closed unmet", NO_HARD_QUOTAS: "No hard quotas", ALL_MET: "All met", NOT_ESTABLISHED: "Not established",
 };
 
-type SimResult = { kind: "none" } | { kind: "ok"; sim: Simulation } | { kind: "refused"; code: string; message: string; problems: Array<{ field: string; code: string; message: string }> } | { kind: "error"; error: ErrorView };
+/** Plain-language summary of each candidate strategy. The backend's own method text stays available beneath it. */
+const PLAIN_CANDIDATE: Record<string, string> = {
+  BASELINE: "Expected delivery if current performance continues, with no action.",
+  CONFIRMED_CAPACITY: "Adds only vendor sample that is confirmed in writing and additional to normal delivery.",
+  LOWEST_KNOWN_COST: "Lowest known cost using recorded commitments. Not proven to be the cheapest possible plan.",
+  HIGHEST_SUPPORTED_DELIVERY: "The most sample the recorded evidence supports, including sample that is not yet confirmed.",
+  DEADLINE_EXTENSION: "What a later deadline would allow. Needs client approval; nothing is extended.",
+  ESCALATION_REQUIRED: "No recorded option closes the gap: a decision outside the recorded options is needed.",
+  DATA_REQUIRED: "More evidence is needed before any option can be assessed.",
+};
+
+/** Terms the simulator uses, in plain language. Limits stay attached to each one. */
+const TERMS: Array<{ term: string; meaning: string }> = [
+  { term: "Baseline pace", meaning: "Expected delivery if current performance continues. An illustrative constant-pace estimate, not a forecast or guarantee." },
+  { term: "Incremental capacity", meaning: "Additional sample beyond normal delivery. Capacity already inside normal delivery is not counted twice." },
+  { term: "Conditional capacity", meaning: "Additional sample that is not yet confirmed. It is never counted as confirmed sample." },
+  { term: "Lowest known cost", meaning: "The cheapest plan using recorded commitments with a known cost. Not proven to be the cheapest possible plan; capacity with an unknown cost is left out." },
+  { term: "Mandatory quota cell", meaning: "A hard quota cell that must reach its own target, separately from the total sample." },
+];
+
+type ShortfallInput = Pick<Simulation, "aggregate" | "quota">;
+
+/**
+ * Total sample and mandatory quota cells are separate tests, so both are shown: a total with no
+ * shortfall never hides a quota cell that is still short. Every figure is the backend's; cells
+ * are listed one by one and never added together across groups.
+ */
+function ShortfallSummary({ result, testId, compact = false }: { result: ShortfallInput; testId: string; compact?: boolean }) {
+  const total = result.aggregate.remainingShortfallConfirmed;
+  const totalConditional = result.aggregate.remainingShortfallConditional;
+  const cells = result.quota.cells;
+  const gaps = cells.filter((c) => c.remainingShortfallConfirmed === null || c.remainingShortfallConfirmed > 0);
+  const overall =
+    total === null ? "The total shortfall cannot be determined from the evidence."
+      : total > 0 && gaps.length > 0 ? "Both the total sample and mandatory quotas remain short."
+        : total > 0 ? "The total sample remains short."
+          : gaps.length > 0 ? "Total sample is covered, but mandatory quota recovery is still required."
+            : cells.length > 0 ? "No remaining shortfall in the total or any mandatory quota cell on these figures. Not proof of delivery: the outcome states what is still needed."
+              : "No remaining shortfall in the total sample on these figures. Not proof of delivery: the outcome states what is still needed.";
+  const listed = compact ? gaps.slice(0, 3) : gaps;
+  return (
+    <div data-testid={testId} data-quota-gaps={gaps.length} className={`rounded-md border px-3 py-2 ${gaps.length > 0 || (total ?? 1) > 0 ? "border-red-200 bg-red-50/60" : "border-slate-200 bg-slate-50"}`}>
+      <dl className={`grid gap-x-4 gap-y-1 ${compact ? "grid-cols-1 text-xs sm:grid-cols-2" : "grid-cols-1 text-sm sm:grid-cols-2"}`}>
+        <div>
+          <dt className="text-slate-600">Total sample shortfall</dt>
+          <dd data-testid={`${testId}-total`} className="font-semibold text-navy-900">
+            {total === null ? UNKNOWN : formatCount(total)}
+            {totalConditional !== null && totalConditional !== total ? <span className="block text-[11px] font-normal text-slate-600">{formatCount(totalConditional)} if unconfirmed sample arrives</span> : null}
+          </dd>
+        </div>
+        <div>
+          <dt className="text-slate-600">Mandatory quota gaps</dt>
+          <dd data-testid={`${testId}-quota`} className="font-semibold text-navy-900">
+            {cells.length === 0 ? <span className="font-normal text-slate-600">No mandatory quota cells tracked</span> : gaps.length === 0 ? "None" : (
+              <ul className="flex flex-col">
+                {listed.map((c) => (
+                  <li key={c.cellId} data-testid={`${testId}-gap-${c.cellId}`}>
+                    {c.label} <span className="font-normal text-slate-600">({c.groupName})</span>: {c.remainingShortfallConfirmed === null ? "unknown" : `${formatCount(c.remainingShortfallConfirmed)} short`}
+                    {c.remainingShortfallConditional !== null && c.remainingShortfallConditional !== c.remainingShortfallConfirmed ? <span className="block text-[11px] font-normal text-slate-600">{formatCount(c.remainingShortfallConditional)} if unconfirmed sample arrives</span> : null}
+                  </li>
+                ))}
+                {gaps.length > listed.length ? <li className="font-normal text-slate-600">and {gaps.length - listed.length} more cell(s): load into the simulator to see each</li> : null}
+              </ul>
+            )}
+          </dd>
+        </div>
+      </dl>
+      <p data-testid={`${testId}-overall`} className={`mt-1.5 font-semibold ${compact ? "text-xs" : "text-sm"} ${gaps.length > 0 || (total ?? 1) > 0 ? "text-red-900" : "text-slate-800"}`}>{overall}</p>
+    </div>
+  );
+}
+
+type SimResult ={ kind: "none" } | { kind: "ok"; sim: Simulation } | { kind: "refused"; code: string; message: string; problems: Array<{ field: string; code: string; message: string }> } | { kind: "error"; error: ErrorView };
 
 async function runSimulation(projectId: string, params: Params): Promise<SimResult> {
   if (!wantsSimulation(params)) return { kind: "none" };
@@ -49,9 +123,9 @@ async function runSimulation(projectId: string, params: Params): Promise<SimResu
 function DeliveryBars({ agg }: { agg: Simulation["aggregate"] }) {
   const rows: Array<{ key: string; label: string; value: number | null; tone: string }> = [
     { key: "current", label: "Net valid now", value: agg.netValidCompletes, tone: "bg-slate-400" },
-    { key: "baseline", label: "Baseline at deadline", value: agg.baselineProjectedNet, tone: "bg-navy-700" },
+    { key: "baseline", label: "At deadline, current pace", value: agg.baselineProjectedNet, tone: "bg-navy-700" },
     { key: "confirmed", label: "Scenario: confirmed", value: agg.scenarioProjectedNetConfirmed, tone: "bg-teal-600" },
-    { key: "conditional", label: "Scenario: incl. conditional", value: agg.scenarioProjectedNetConditional, tone: "bg-amber-400" },
+    { key: "conditional", label: "Scenario: incl. unconfirmed", value: agg.scenarioProjectedNetConditional, tone: "bg-amber-400" },
   ];
   const scale = Math.max(agg.targetSample, ...rows.map((r) => r.value ?? 0)) || 1;
   const targetPct = (agg.targetSample / scale) * 100;
@@ -72,7 +146,7 @@ function DeliveryBars({ agg }: { agg: Simulation["aggregate"] }) {
   );
 }
 
-function SimulationResult({ sim }: { sim: Simulation }) {
+function SimulationResult({ sim, cellNames, jointNote }: { sim: Simulation; cellNames: QuotaCellNames; jointNote: string | null }) {
   const a = sim.aggregate;
   const blocking = sim.issues.filter((i) => i.blocking);
   return (
@@ -85,32 +159,34 @@ function SimulationResult({ sim }: { sim: Simulation }) {
         </div>
         <OutcomeConditions conditions={sim.outcome.conditions} />
         {sim.outcome.reasons.length > 0 ? <ul data-testid="outcome-reasons" className="list-disc pl-5 text-sm text-slate-700">{sim.outcome.reasons.map((r) => <li key={r}>{r}</li>)}</ul> : null}
+        <ShortfallSummary result={sim} testId="sim-shortfall" />
+        {sim.quota.cells.length > 1 && jointNote ? <p data-testid="sim-joint-feasibility" className="-mt-3 text-xs text-slate-600">{jointNote}</p> : null}
 
         <div className="grid grid-cols-1 gap-5 xl:grid-cols-2">
           <section aria-label="Aggregate delivery">
-            <h3 className="mb-2 text-sm font-semibold text-slate-900">Total target: {SPEC_LABEL[a.status] ?? a.status}</h3>
+            <h3 className="mb-2 text-sm font-semibold text-slate-900">Total sample: {SPEC_LABEL[a.status] ?? a.status}</h3>
             <DeliveryBars agg={a} />
             <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-1 text-sm" data-testid="aggregate-figures">
-              <dt className="text-slate-600">Baseline shortfall</dt><dd data-testid="agg-baseline-shortfall" className="text-right font-semibold">{formatCount(a.baselineShortfall)}</dd>
-              <dt className="text-slate-600">Confirmed additional</dt><dd data-testid="agg-confirmed" className="text-right font-semibold">+{formatCount(a.confirmedAdditional)}</dd>
-              <dt className="text-slate-600">Conditional additional (incl. confirmed)</dt><dd data-testid="agg-conditional" className="text-right font-semibold">+{formatCount(a.conditionalAdditional)}</dd>
-              <dt className="text-slate-600">Remaining shortfall, confirmed only</dt><dd data-testid="agg-remaining-confirmed" className="text-right font-semibold">{formatCount(a.remainingShortfallConfirmed)}</dd>
-              <dt className="text-slate-600">Remaining shortfall, incl. conditional</dt><dd data-testid="agg-remaining-conditional" className="text-right font-semibold">{formatCount(a.remainingShortfallConditional)}</dd>
+              <dt className="text-slate-600">Shortfall at current pace</dt><dd data-testid="agg-baseline-shortfall" className="text-right font-semibold">{formatCount(a.baselineShortfall)}</dd>
+              <dt className="text-slate-600">Additional, confirmed</dt><dd data-testid="agg-confirmed" className="text-right font-semibold">+{formatCount(a.confirmedAdditional)}</dd>
+              <dt className="text-slate-600">Additional incl. unconfirmed</dt><dd data-testid="agg-conditional" className="text-right font-semibold">+{formatCount(a.conditionalAdditional)}</dd>
+              <dt className="text-slate-600">Total still short, confirmed only</dt><dd data-testid="agg-remaining-confirmed" className="text-right font-semibold">{formatCount(a.remainingShortfallConfirmed)}</dd>
+              <dt className="text-slate-600">Total still short, incl. unconfirmed</dt><dd data-testid="agg-remaining-conditional" className="text-right font-semibold">{formatCount(a.remainingShortfallConditional)}</dd>
             </dl>
           </section>
           <section aria-label="Hard quota cells" data-testid="sim-quota" data-status={sim.quota.status}>
-            <h3 className="mb-2 text-sm font-semibold text-slate-900">Hard quota cells: {SPEC_LABEL[sim.quota.status] ?? sim.quota.status}</h3>
+            <h3 className="mb-2 text-sm font-semibold text-slate-900">Mandatory (hard) quota cells: {SPEC_LABEL[sim.quota.status] ?? sim.quota.status}</h3>
             {sim.quota.cells.length === 0 ? <p className="text-sm text-slate-600">No hard quota cells are tracked.</p> : (
               <TableWrap label="Hard quota cells in the scenario">
-                <thead><tr><th className={th}>Cell</th><th className={th}>Target</th><th className={th}>Baseline</th><th className={th}>+ Cell capacity</th><th className={th}>Short</th><th className={th}>Status</th></tr></thead>
+                <thead><tr><th className={th}>Cell</th><th className={th}>Target</th><th className={th}>Current pace</th><th className={th}>+ Cell capacity</th><th className={th}>Still short</th><th className={th}>Status</th></tr></thead>
                 <tbody>
                   {sim.quota.cells.map((c) => (
                     <tr key={c.cellId} data-testid={`sim-cell-${c.cellId}`} data-status={c.status}>
-                      <td className={td}>{c.label}</td>
+                      <td className={td}><QuotaCellRef cellId={c.cellId} names={cellNames} /></td>
                       <td className={td}>{c.relaxed ? <><s className="text-slate-400">{formatCount(c.target)}</s> {formatCount(c.effectiveTarget)}<span className="block text-[11px] text-amber-800">hypothetical</span></> : formatCount(c.target)}</td>
                       <td className={td}>{formatCount(c.baselineProjected)}</td>
-                      <td className={td}>+{formatCount(c.confirmedAdditional)}{c.conditionalAdditional > c.confirmedAdditional ? <span className="block text-[11px] text-slate-500">+{formatCount(c.conditionalAdditional)} incl. conditional</span> : null}</td>
-                      <td className={`${td} font-semibold`}>{formatCount(c.remainingShortfallConditional)}</td>
+                      <td className={td}>+{formatCount(c.confirmedAdditional)}{c.conditionalAdditional > c.confirmedAdditional ? <span className="block text-[11px] text-slate-500">+{formatCount(c.conditionalAdditional)} incl. unconfirmed</span> : null}</td>
+                      <td className={`${td} font-semibold`}>{formatCount(c.remainingShortfallConfirmed)}{c.remainingShortfallConditional !== c.remainingShortfallConfirmed ? <span className="block text-[11px] font-normal text-slate-500">{formatCount(c.remainingShortfallConditional)} incl. unconfirmed</span> : null}</td>
                       <td className={`${td} text-xs`}>{SPEC_LABEL[c.status] ?? c.status}</td>
                     </tr>
                   ))}
@@ -129,7 +205,7 @@ function SimulationResult({ sim }: { sim: Simulation }) {
               {sim.contributions.map((c) => (
                 <tr key={c.actionIndex} data-testid={`contribution-${c.commitmentId ?? `request-${c.actionIndex}`}`} data-tier={c.tier}>
                   <td className={td}>{c.commitmentId ? <span className="font-mono text-xs">{c.commitmentId}</span> : "Request"}<span className="block text-xs text-slate-500">{c.vendorName}{c.vendorRelation === "NOT_ALLOCATED" ? " · additional supplier" : ""}</span>{c.source === "RECORDED_COMMITMENT" ? <span className="block text-[11px] text-slate-600">{capacityBasisLabel(c.capacityBasisDeclared ? c.incrementality : null)}</span> : null}{c.notes.map((n) => <span key={n} className="block text-[11px] text-slate-500">{n}</span>)}</td>
-                  <td className={`${td} text-xs`}>{c.scope === "QUOTA_CELL" ? `Cell ${c.quotaCellId}` : "Whole project"}</td>
+                  <td className={`${td} text-xs`}>{c.scope === "QUOTA_CELL" && c.quotaCellId ? <QuotaCellRef cellId={c.quotaCellId} names={cellNames} /> : "Whole project"}</td>
                   <td className={td}>{formatCount(c.requested)}{c.recordedCapacity !== null ? <span className="block text-[11px] text-slate-500">recorded {formatCount(c.recordedCapacity)}</span> : null}</td>
                   <td className={`${td} font-semibold`}>{formatCount(c.counted)}</td>
                   <td className={td}><span className={`rounded-full px-2 py-0.5 text-xs font-semibold ring-1 ring-inset ${TIER[c.tier].style}`}>{TIER[c.tier].label}</span></td>
@@ -165,7 +241,8 @@ function SimulationResult({ sim }: { sim: Simulation }) {
               <ul data-testid="constraint-issues" className="mt-1 flex flex-col gap-1.5">
                 {sim.issues.map((i) => (
                   <li key={`${i.code}-${i.message}`} data-testid="constraint-issue" data-code={i.code} data-blocking={i.blocking ? "true" : "false"} className={`rounded-md border px-2.5 py-1.5 text-sm ${i.blocking ? "border-red-200 bg-red-50 text-red-900" : "border-slate-200 bg-slate-50 text-slate-700"}`}>
-                    <span className="font-mono text-[11px]">{i.code}</span> {i.message}
+                    <span className="font-semibold">{findingTitle(i.code)}.</span> {i.message}
+                    <span className="ml-1 font-mono text-[10px] opacity-60">{i.code}</span>
                   </li>
                 ))}
               </ul>
@@ -219,7 +296,7 @@ function ScenarioForm({ options, params }: { options: RecoveryOptions; params: P
               {options.commitments.map((c) => (
                 <tr key={c.commitmentId} data-testid={`commitment-input-${c.commitmentId}`} data-eligibility={c.eligibility}>
                   <td className={td}><input type="checkbox" name="use" value={c.commitmentId} defaultChecked={used.has(c.commitmentId)} aria-label={`Use ${c.commitmentId}`} className="size-4 accent-teal-700" /></td>
-                  <td className={td}><span className="font-mono text-xs">{c.commitmentId}</span><span className="block text-xs text-slate-500">{c.vendorName} · {c.scope === "QUOTA_CELL" ? `cell ${c.cellLabel ?? c.quotaCellId}` : "whole project"}</span></td>
+                  <td className={td}><span className="font-mono text-xs">{c.commitmentId}</span><span className="block text-xs text-slate-500">{c.vendorName} · {c.scope === "QUOTA_CELL" && c.quotaCellId ? <QuotaCellRef cellId={c.quotaCellId} names={quotaCellNames([], options.quotaCells)} /> : "whole project"}</span></td>
                   <td className={`${td} text-xs`}>{c.status.charAt(0) + c.status.slice(1).toLowerCase()}<span data-testid="capacity-basis" className="block font-medium text-slate-700">{capacityBasisLabel(c.capacityBasis)}</span><span className="block text-slate-500">{ELIGIBILITY[c.eligibility]}</span>{c.reasons.map((r) => <span key={r} className="block text-slate-500">{r}</span>)}</td>
                   <td className={td}>{c.additionalValidCompletes === null ? "Unknown" : `+${formatCount(c.additionalValidCompletes)}`}</td>
                   <td className={`${td} text-xs`}>{c.deliverBy ? formatDateTime(c.deliverBy) : "Not stated"}</td>
@@ -233,11 +310,14 @@ function ScenarioForm({ options, params }: { options: RecoveryOptions; params: P
       </fieldset>
 
       <fieldset className="min-w-0">
-        <legend className="text-sm font-semibold text-slate-900">Request additional sample (not recorded capacity)</legend>
-        <p className="text-xs text-slate-500">A request counts only in the conditional figure. A vendor not allocated to this project is an additional supplier and needs commercial approval. Leave CPI empty if unknown: the cost then stays unknown.</p>
+        <legend className="text-sm font-semibold text-slate-900">Request additional sample (hypothetical, not recorded capacity)</legend>
+        <p className="text-xs text-slate-500">A request is never counted as confirmed sample: it counts only in the &ldquo;incl. unconfirmed&rdquo; figure until the vendor confirms it, and a vendor not allocated to this project is an additional supplier that needs commercial approval. Leave CPI empty if unknown: the cost then stays unknown.</p>
+        <p data-testid="request-timing-note" className="mt-1 text-xs text-slate-500">
+          <span className="font-semibold text-slate-700">Delivery by (UTC):</span> give the vendor&rsquo;s requested delivery date to test it against the deadline. A date after the deadline is not counted, and one already passed is not counted as future delivery. Without a date, the request cannot establish delivery before the deadline: the simulator assumes it arrives in time and lists that as an uncertainty.
+        </p>
         <div className="mt-2 flex flex-col gap-2">
           {REQUEST_ROWS.map((row) => (
-            <div key={row} data-testid={`request-row-${row}`} className="grid grid-cols-2 gap-2 md:grid-cols-6">
+            <div key={row} data-testid={`request-row-${row}`} className="grid grid-cols-2 gap-2 md:grid-cols-4 xl:grid-cols-7">
               <select name={`rv_${row}`} defaultValue={field(params, `rv_${row}`)} aria-label={`Request ${row} vendor`} className={inputClass}>
                 <option value="">Vendor…</option>
                 {options.vendors.map((v) => <option key={v.vendorId} value={v.vendorId}>{v.vendorName}{v.relation === "NOT_ALLOCATED" ? " (additional supplier)" : ""}</option>)}
@@ -254,6 +334,7 @@ function ScenarioForm({ options, params }: { options: RecoveryOptions; params: P
                 <option value="VALID_COMPLETE">Per valid complete</option>
                 <option value="GROSS_COMPLETE">Per gross complete</option>
               </select>
+              <input type="datetime-local" name={`rd_${row}`} defaultValue={field(params, `rd_${row}`)} aria-label={`Request ${row} delivery by (UTC)`} title="Requested delivery date and time, in UTC" className={`${inputClass} col-span-2 md:col-span-1`} />
             </div>
           ))}
         </div>
@@ -311,7 +392,7 @@ export default async function RecoveryPage({ params, searchParams }: { params: P
 
   return (
     <ProjectFrame
-      project={{ ...options.context, risk }}
+      project={{ ...options.context, risk, cellAlerts: options.quota.outstandingHardRequirements }}
       view="recovery"
       title="Recovery simulator"
       description="Evaluate ways to recover this project before its deadline, against observed data and recorded commitments. Deterministic and read-only: deadlines, quotas, CPIs, allocations and commitments are never changed here."
@@ -327,13 +408,21 @@ export default async function RecoveryPage({ params, searchParams }: { params: P
               { k: "Net valid now", v: `${formatCount(base.observed.netValidCompletes)} / ${formatCount(base.observed.targetSample)}`, id: "rb-net" },
               { k: "Required pace", v: formatPace(base.pace.requiredPerDay), id: "rb-required" },
               { k: "Observed pace", v: formatPace(base.pace.observedPerDay), id: "rb-observed" },
-              { k: "Baseline at deadline", v: base.baseline.rawProjectedNetAtDeadline === undefined ? "Not projected" : formatCount(base.baseline.rawProjectedNetAtDeadline), id: "rb-projected" },
-              { k: "Baseline shortfall", v: base.baseline.projectedShortfall === undefined ? UNKNOWN : formatCount(base.baseline.projectedShortfall), id: "rb-shortfall" },
+              { k: "Expected at deadline (current pace)", v: base.baseline.rawProjectedNetAtDeadline === undefined ? "Not projected" : formatCount(base.baseline.rawProjectedNetAtDeadline), id: "rb-projected" },
+              { k: "Total shortfall at current pace", v: base.baseline.projectedShortfall === undefined ? UNKNOWN : formatCount(base.baseline.projectedShortfall), id: "rb-shortfall" },
             ].map((x) => (
               <Card key={x.k} className="p-4"><p className="text-xs font-medium uppercase tracking-wide text-slate-500">{x.k}</p><p data-testid={x.id} className="mt-1 text-xl font-semibold text-navy-900">{x.v}</p></Card>
             ))}
           </section>
           {base.baseline.reason ? <Note>No baseline projection: {base.baseline.reason}</Note> : null}
+          <details data-testid="recovery-terms" className="rounded-lg border border-slate-200 bg-white px-4 py-2.5 text-sm">
+            <summary className="cursor-pointer font-semibold text-navy-900">Terms used here, in plain language</summary>
+            <dl className="mt-2 grid grid-cols-1 gap-x-6 gap-y-2 md:grid-cols-2">
+              {TERMS.map((t) => (
+                <div key={t.term}><dt className="font-semibold text-slate-800">{t.term}</dt><dd className="text-slate-600">{t.meaning}</dd></div>
+              ))}
+            </dl>
+          </details>
           <Note>Deadline {formatDateTime(base.time.deadlineAt)} ({base.time.remainingDays} days, elapsed UTC time). Evidence: {base.evidence.level.toLowerCase()}{base.evidence.reasons.length > 0 ? `: ${base.evidence.reasons.join(" ")}` : "."} {options.quota.jointFeasibility.status === "NOT_ESTABLISHED" ? options.quota.jointFeasibility.message : ""}</Note>
 
           {options.quota.outstandingHardRequirements.length > 0 ? (
@@ -349,7 +438,15 @@ export default async function RecoveryPage({ params, searchParams }: { params: P
           ) : null}
 
           <Card>
-            <CardHeader title="Candidate scenarios" description={options.candidateOrdering} />
+            <CardHeader
+              title="Candidate scenarios"
+              description="Each option uses only recorded evidence. Projected delivery is not guaranteed, unconfirmed sample is never counted as confirmed, and approvals stay outstanding until a person obtains them."
+            />
+            {options.quota.outstandingHardRequirements.length > 0 ? (
+              <p data-testid="candidates-quota-note" className="mx-5 mt-4 rounded-md bg-slate-50 px-3 py-2 text-xs text-slate-600">
+                Each option is checked twice: the total sample and every mandatory quota cell on its own. Covering the total does not cover a quota cell, and meeting each cell&rsquo;s own target does not establish that all cells can be met together.
+              </p>
+            ) : null}
             <ul data-testid="candidates" className="grid grid-cols-1 gap-3 p-5 lg:grid-cols-2">
               {options.candidates.map((c) => (
                 <li key={c.candidateId} data-testid={`candidate-${c.candidateId}`} data-outcome={c.result.outcome.status} className="flex flex-col gap-2 rounded-lg border border-slate-200 p-4">
@@ -358,17 +455,25 @@ export default async function RecoveryPage({ params, searchParams }: { params: P
                     <OutcomeBadge status={c.result.outcome.status} conditions={c.result.outcome.conditions} />
                   </div>
                   {c.result.outcome.conditions.length > 0 ? <p data-testid={`candidate-conditions-${c.candidateId}`} className="text-xs font-medium text-amber-900">Needs: {c.result.outcome.conditions.map((x) => x.code.toLowerCase().replaceAll("_", " ")).join(" + ")}</p> : null}
-                  <p className="text-xs text-slate-600">{c.description}</p>
-                  <dl className="grid grid-cols-3 gap-2 text-xs">
-                    <div><dt className="text-slate-500">Projected (confirmed)</dt><dd className="font-semibold text-navy-900">{formatCount(c.result.aggregate.scenarioProjectedNetConfirmed)}</dd></div>
-                    <div><dt className="text-slate-500">Remaining shortfall</dt><dd className="font-semibold text-navy-900">{formatCount(c.result.aggregate.remainingShortfallConditional)}</dd></div>
+                  <p data-testid={`candidate-plain-${c.candidateId}`} className="text-xs text-slate-700">{PLAIN_CANDIDATE[c.candidateId] ?? c.description}</p>
+                  <ShortfallSummary result={c.result} testId={`candidate-shortfall-${c.candidateId}`} compact />
+                  <dl className="grid grid-cols-2 gap-2 text-xs">
+                    <div><dt className="text-slate-500">Projected total (confirmed sample)</dt><dd className="font-semibold text-navy-900">{formatCount(c.result.aggregate.scenarioProjectedNetConfirmed)}</dd></div>
                     <div><dt className="text-slate-500">Incremental cost</dt><dd className="font-semibold text-navy-900">{c.result.cost.totalCost !== null ? formatMoney(c.result.cost.totalCost, c.result.cost.currency) : COST_LABEL[c.result.cost.status]}</dd></div>
                   </dl>
+                  <details className="text-[11px] text-slate-500">
+                    <summary className="cursor-pointer select-none">How this option is worked out</summary>
+                    <p className="mt-1">{c.description}</p>
+                  </details>
                   {c.gap ? <p className="text-xs text-red-800">Gap after every recorded option: {formatCount(c.gap.aggregateShortfall)} in total{c.gap.hardCellsShort.length > 0 ? `; ${c.gap.hardCellsShort.map((g) => `${g.label} ${g.shortfall}`).join(", ")}` : ""}.</p> : null}
                   {c.scenario ? <Link href={`${href}?${paramsFromActions(c.scenario.actions, options.context.revision)}`} data-testid={`load-${c.candidateId}`} className="self-start text-xs font-semibold text-teal-700 hover:text-teal-800">Load into the simulator</Link> : null}
                 </li>
               ))}
             </ul>
+            <details className="border-t border-slate-100 px-5 py-3 text-xs text-slate-500">
+              <summary className="cursor-pointer select-none">How the options are chosen and ordered</summary>
+              <p className="mt-1">{options.candidateOrdering}</p>
+            </details>
           </Card>
 
           <Card>
@@ -377,7 +482,13 @@ export default async function RecoveryPage({ params, searchParams }: { params: P
             <ScenarioForm key={JSON.stringify(query)} options={options} params={query} />
           </Card>
 
-          {sim.kind === "ok" ? <SimulationResult sim={sim.sim} /> : null}
+          {sim.kind === "ok" ? (
+            <SimulationResult
+              sim={sim.sim}
+              cellNames={quotaCellNames([], options.quotaCells)}
+              jointNote={options.quota.jointFeasibility.status === "NOT_ESTABLISHED" ? options.quota.jointFeasibility.message : "Meeting each quota cell's own target does not by itself establish that all cells can be met together."}
+            />
+          ) : null}
           {sim.kind === "refused" ? (
             <div role="alert" data-testid="scenario-refused" data-code={sim.code} className="rounded-xl border border-orange-200 bg-orange-50 p-5">
               <h2 className="text-sm font-semibold text-orange-900">The scenario was not simulated</h2>

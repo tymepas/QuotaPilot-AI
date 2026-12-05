@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  CLOCK_LABELS, formatAge, formatCount, formatDateTime, formatDay, formatInZone, formatMoney, formatPace, formatPct, formatRemaining, formatReported,
+  CLOCK_LABELS, CLOCK_NOTES, formatAge, formatCount, formatDateTime, formatDay, formatInZone, formatMoney, formatPace, formatPct, formatRemaining, formatReported,
   MODE_LABELS, signedCount, toUtcInputValue, UNKNOWN,
 } from "../../lib/format";
 import { AccessError, toErrorView, BackendError, ContractError, GatewayUnavailableError } from "../../lib/server/errors";
@@ -71,10 +71,14 @@ describe("formatting", () => {
   });
 
   it("names each clock and runtime mode differently, so a demo clock is never mistaken for live time", () => {
-    expect(CLOCK_LABELS.DEMO_REFERENCE_TIME).toBe("Fixed demo clock");
-    expect(CLOCK_LABELS.TEST_CLOCK).toBe("Test clock");
+    expect(CLOCK_LABELS.DEMO_REFERENCE_TIME).toBe("Demo reference time");
+    expect(CLOCK_LABELS.TEST_CLOCK).toBe("Test reference time");
     expect(CLOCK_LABELS.SYSTEM).toBe("Live system clock");
     expect(new Set(Object.values(CLOCK_LABELS)).size).toBe(3);
+    // A fixed clock says plainly that it is not the current time.
+    expect(CLOCK_NOTES.DEMO_REFERENCE_TIME).toContain("It is not the current time.");
+    expect(CLOCK_NOTES.TEST_CLOCK).toContain("It is not the current time.");
+    expect(CLOCK_NOTES.SYSTEM).not.toContain("fixed");
     expect(new Set(Object.values(MODE_LABELS)).size).toBe(Object.keys(MODE_LABELS).length);
   });
 });

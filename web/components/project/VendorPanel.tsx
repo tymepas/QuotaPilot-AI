@@ -1,5 +1,7 @@
 import { formatCount, formatDateTime, formatMoney, formatPct, UNKNOWN } from "@/lib/format";
 import type { VendorsView } from "@/lib/schemas";
+import { QuotaCellRef } from "@/components/analytics/common";
+import type { QuotaCellNames } from "@/lib/quotas";
 
 const COMMITMENT_STYLE: Record<string, { label: string; className: string }> = {
   CONFIRMED: { label: "Confirmed", className: "border-emerald-300 bg-emerald-50 text-emerald-900" },
@@ -14,7 +16,7 @@ const reported = (value: number | null | undefined) => (value === null || value 
  * Vendor allocations, the latest vendor observations and stated capacity. Vendor figures are
  * their own grain: they are shown beside the project figures and never added to them.
  */
-export function VendorPanel({ view }: { view: VendorsView }) {
+export function VendorPanel({ view, cellNames = {} }: { view: VendorsView; cellNames?: QuotaCellNames }) {
   if (!view.tracked) {
     return <p data-testid="vendors-not-tracked" className="p-5 text-sm text-slate-500">No vendor allocation is recorded for this project. Vendor data is not tracked: unknown, not zero.</p>;
   }
@@ -106,7 +108,7 @@ export function VendorPanel({ view }: { view: VendorsView }) {
                     <span className="font-medium text-slate-900">{vendor.vendorName}</span>
                     <span>
                       {commitment.additionalValidCompletes === null ? "volume not stated" : `${formatCount(commitment.additionalValidCompletes)} additional valid completes`}
-                      {commitment.quotaCellId ? ` for cell ${commitment.quotaCellId}` : ""}
+                      {commitment.quotaCellId ? <> for <QuotaCellRef cellId={commitment.quotaCellId} names={cellNames} /></> : ""}
                       {commitment.deliverBy ? ` by ${formatDateTime(commitment.deliverBy)}` : ""}
                       {commitment.cpi !== null ? ` at ${formatMoney(commitment.cpi, commitment.currency)}` : ""}
                     </span>

@@ -128,4 +128,27 @@ test.describe("Mobile layout", () => {
     await expect(page.getByTestId("actions-page")).toBeVisible();
     await expectNoHorizontalOverflow(page);
   });
+
+  test("risk explanation, recovery shortfalls and vendor views work on a phone", async ({ page }) => {
+    await page.goto("/projects/QP-2604");
+    const explainer = page.getByTestId("project-detail").getByTestId("risk-explainer").first();
+    await explainer.getByTestId("risk-explainer-toggle").tap();
+    const panel = explainer.getByTestId("risk-explanation");
+    await expect(panel).toBeVisible();
+    await expect(panel.getByTestId("risk-explanation-cells")).toContainText("55+ (Age band)");
+    const box = await panel.boundingBox();
+    const width = page.viewportSize()!.width;
+    expect(box && box.x >= 0 && box.x + box.width <= width).toBe(true);
+    await expectNoHorizontalOverflow(page);
+    await page.screenshot({ path: screenshotPath("final-mobile-risk-explanation") });
+
+    await page.goto("/projects/QP-2604/recovery");
+    await expect(page.getByTestId("candidate-shortfall-BASELINE-gap-A55P")).toHaveText("55+ (Age band): 49 short");
+    await expectNoHorizontalOverflow(page);
+    await page.screenshot({ path: screenshotPath("final-mobile-recovery"), fullPage: true });
+
+    await page.goto("/projects/QP-2604/vendors");
+    await expect(page.getByTestId("vendor-table")).toContainText("72.6% of allocation");
+    await expectNoHorizontalOverflow(page);
+  });
 });

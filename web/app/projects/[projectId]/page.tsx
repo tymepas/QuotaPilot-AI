@@ -10,14 +10,16 @@ import { Field, SelectField, inputClass, primaryButton, secondaryButton } from "
 import { AuditTrailList, SnapshotHistory } from "@/components/project/History";
 import { QuotaGroups } from "@/components/project/QuotaGroups";
 import { VendorPanel } from "@/components/project/VendorPanel";
-import { AvailabilityBadge, FreshnessBadge, RiskBadge, StageBadge } from "@/components/status";
+import { quotaCellNames } from "@/lib/quotas";
+import { AvailabilityBadge, FreshnessBadge, StageBadge } from "@/components/status";
+import { cellAlertsFrom, reasonEvidence, RiskExplainer, type CellAlert } from "@/components/RiskExplainer";
 import { Card, CardHeader, EmptyState, ErrorPanel, Metric, PageHeader, ProgressBar } from "@/components/ui";
 import {
   formatCount, formatDateTime, formatDecimal, formatInZone, formatMoney, formatPace, formatPct, formatRemaining, signedCount,
   SOURCE_LABELS, STAGE_LABELS, UNKNOWN,
 } from "@/lib/format";
 import { BackendError, toErrorView, type ErrorView } from "@/lib/server/errors";
-import { getAuditTrail, getDeliveryForecast, getProjectDetails, getProjectSnapshots, getProjectVendors } from "@/lib/server/fieldwork";
+import { getAuditTrail, getDeliveryForecast, getProjectDetails, getProjectSnapshots, getProjectVendors, getQuotaIntelligence } from "@/lib/server/fieldwork";
 import { ForecastCard } from "@/components/analytics/ForecastCard";
 import { ProjectTabs } from "@/components/analytics/common";
 import { changeAvailability } from "@/lib/server/guard";
@@ -28,15 +30,20 @@ export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Project" };
 
 type Loaded =
-  | { ok: true; project: Project; performance: Performance; snapshots: Snapshot[]; vendors: VendorsView; audit: AuditTrail; forecast: DeliveryForecast }
+  | { ok: true; project: Project; performance: Performance; snapshots: Snapshot[]; vendors: VendorsView; audit: AuditTrail; forecast: DeliveryForecast; cellAlerts: CellAlert[] }
   | { ok: false; notFound: boolean; error: ErrorView };
 
 async function load(projectId: string): Promise<Loaded> {
   try {
-    const [details, history, vendors, audit, forecast] = await Promise.all([
+    const [details, history, vendors, audit, forecast, quota] = await Promise.all([
       getProjectDetails(projectId), getProjectSnapshots(projectId), getProjectVendors(projectId), getAuditTrail(projectId), getDeliveryForecast(projectId),
+      // Only for the risk explanation: hard quota cells the backend assessed on their own. Optional.
+      getQuotaIntelligence(projectId).then((r) => r.data.outstandingHardRequirements, () => []),
     ]);
-    return { ok: true, project: details.data.project, performance: details.data.performance, snapshots: history.data.snapshots, vendors: vendors.data, audit: audit.data, forecast: forecast.data };
+    return {
+      ok: true, project: details.data.project, performance: details.data.performance, snapshots: history.data.snapshots, vendors: vendors.data,
+      audit: audit.data, forecast: forecast.data, cellAlerts: cellAlertsFrom(quota),
+    };
   } catch (err) {
     const missing = err instanceof BackendError && (err.code === "NOT_FOUND" || err.code === "INVALID_INPUT");
     return { ok: false, notFound: missing, error: toErrorView(err) };
@@ -68,12 +75,7 @@ const backLink = (
 );
 
 /** The threshold a rule compared against, when the backend attached it as evidence. */
-function evidenceText(reason: RiskReason): string | null {
-  const evidence = reason.evidence;
-  if (!evidence || evidence.observed === undefined || evidence.threshold === undefined || evidence.observed === null || evidence.threshold === null) return null;
-  const unit = typeof evidence.unit === "string" ? ` ${evidence.unit}` : "";
-  return `Observed ${evidence.observed}${unit} against a threshold of ${evidence.threshold}${unit}.`;
-}
+const evidenceText = reasonEvidence;
 
 export default async function ProjectDetailPage({ params }: { params: Promise<{ projectId: string }> }) {
   const { projectId } = await params;
@@ -89,7 +91,7 @@ export default async function ProjectDetailPage({ params }: { params: Promise<{ 
     );
   }
 
-  const { project, performance, snapshots, vendors, audit, forecast } = result;
+  const { project, performance, snapshots, vendors, audit, forecast, cellAlerts } = result;
   const { observed, pace, projection, schedule, freshness, incidence, quota, risk, quality, overDelivery, softLaunch } = performance;
   const closed = project.fieldworkStage === "COMPLETED";
   const hasProjection = projection.kind === "BASELINE_CONSTANT_PACE";
@@ -123,7 +125,7 @@ export default async function ProjectDetailPage({ params }: { params: Promise<{ 
           <div className="flex flex-wrap items-center gap-2">
             <StageBadge stage={project.fieldworkStage} />
             <FreshnessBadge status={freshness.status} ageHours={freshness.ageHours} />
-            <RiskBadge level={risk.level} label={risk.label} />
+            <RiskExplainer level={risk.level} label={risk.label} reasons={risk.reasons} rulesVersion={risk.rulesVersion} cellAlerts={cellAlerts} moreHref="#risk-explanation" />
           </div>
           <div className="flex flex-wrap items-center gap-2">
             {!closed ? (
@@ -143,7 +145,7 @@ export default async function ProjectDetailPage({ params }: { params: Promise<{ 
 
       <ForecastCard forecast={forecast} />
 
-      <Card>
+      <Card id="risk-explanation" className="scroll-mt-4">
         <CardHeader
           title="Why this risk level"
           description={`Every rule that fired, from the transparent rule set ${risk.rulesVersion}. Thresholds are provisional project settings, not industry standards.`}
@@ -163,6 +165,24 @@ export default async function ProjectDetailPage({ params }: { params: Promise<{ 
             );
           })}
         </ul>
+        {cellAlerts.length > 0 ? (
+          <div data-testid="risk-cell-alerts" className="mx-5 mb-5 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-950">
+            <p className="font-semibold">
+              The overall level is {risk.label}, but {cellAlerts.length === 1 ? "a mandatory quota cell is" : `${cellAlerts.length} mandatory quota cells are`} assessed as more serious on their own:
+            </p>
+            <ul className="mt-1 list-disc pl-5">
+              {cellAlerts.map((cell) => (
+                <li key={cell.cellId} data-cell={cell.cellId}>
+                  {cell.label} ({cell.groupName}): {cell.status === "CLOSED_UNMET" ? "closed unmet" : cell.status === "AT_RISK" ? "at risk" : "critical"}
+                  {cell.projectedShortfall !== null && cell.projectedShortfall > 0 ? `, projected ${formatCount(cell.projectedShortfall)} short at the deadline` : ""}
+                </li>
+              ))}
+            </ul>
+            <p className="mt-1 text-xs">
+              The overall rule compares each cell with overall progress; the Quotas view projects each mandatory cell against its own target. <Link href={`${href}/quotas`} className="font-semibold underline">Open the Quotas view</Link>
+            </p>
+          </div>
+        ) : null}
         {performance.rules.overridden.length > 0 ? (
           <p data-testid="rule-overrides" className="border-t border-slate-100 px-5 py-3 text-xs text-slate-600">
             <span className="font-semibold text-slate-800">Project-specific thresholds in use: </span>
@@ -333,7 +353,7 @@ export default async function ProjectDetailPage({ params }: { params: Promise<{ 
 
       <Card>
         <CardHeader title="Vendors" description="Allocations, latest vendor observations and stated additional capacity. Vendor figures are a separate grain from the project figures." />
-        <VendorPanel view={vendors} />
+        <VendorPanel view={vendors} cellNames={quotaCellNames(project.quotaGroups)} />
       </Card>
 
       {softLaunch.applicable || softLaunch.latestReview ? (

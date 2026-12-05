@@ -4,11 +4,12 @@ import { notFound } from "next/navigation";
 import type { ReactNode } from "react";
 import { ProjectTabs, type ProjectView } from "@/components/analytics/common";
 import { CopilotLink } from "@/components/copilot/CopilotLink";
+import { cellAlertsFrom, RiskExplainer, type CellAlert } from "@/components/RiskExplainer";
 import { RiskBadge, StageBadge } from "@/components/status";
 import { ErrorPanel, PageHeader } from "@/components/ui";
 import { formatDateTime } from "@/lib/format";
 import { BackendError, toErrorView, type ErrorView } from "@/lib/server/errors";
-import type { RiskLevel, Stage } from "@/lib/schemas";
+import type { RiskLevel, RiskReason, Stage } from "@/lib/schemas";
 
 /** The guided copilot question that fits each analytical view. */
 const COPILOT_GUIDE: Partial<Record<ProjectView, { guide: string; label: string }>> = {
@@ -36,7 +37,10 @@ export interface FrameProject {
   projectName: string;
   fieldworkStage: Stage;
   referenceTime: string;
-  risk?: { level: RiskLevel; label: string } | null;
+  /** With its reasons the badge explains itself; without them it stays a plain, non-interactive badge. */
+  risk?: { level: RiskLevel; label: string; reasons?: RiskReason[] } | null;
+  /** Hard quota cells the backend assessed on their own, when the view has them. */
+  cellAlerts?: CellAlert[];
 }
 
 const back = (
@@ -56,13 +60,18 @@ export function ProjectFrame({ project, view, title, description, children }: { 
         description={
           <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
             <span data-testid="detail-project-id" className="font-mono text-slate-700">{project.projectId}</span>
-            <span>· As of {formatDateTime(project.referenceTime)}</span>
+            <span>· Figures as of {formatDateTime(project.referenceTime)}</span>
           </span>
         }
       >
         <div className="flex flex-wrap items-center gap-2">
           <StageBadge stage={project.fieldworkStage} />
-          {project.risk ? <RiskBadge level={project.risk.level} label={project.risk.label} /> : null}
+          {project.risk?.reasons ? (
+            <RiskExplainer
+              level={project.risk.level} label={project.risk.label} reasons={project.risk.reasons}
+              cellAlerts={cellAlertsFrom(project.cellAlerts ?? [])} moreHref={`/projects/${encodeURIComponent(project.projectId)}#risk-explanation`}
+            />
+          ) : project.risk ? <RiskBadge level={project.risk.level} label={project.risk.label} /> : null}
         </div>
       </PageHeader>
       <ProjectTabs projectId={project.projectId} active={view} />

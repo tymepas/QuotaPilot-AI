@@ -94,7 +94,7 @@ export default async function QuotaPage({ params }: { params: Promise<{ projectI
 
   return (
     <ProjectFrame
-      project={{ ...quota.context, risk }}
+      project={{ ...quota.context, risk, cellAlerts: quota.outstandingHardRequirements }}
       view="quotas"
       title="Quota intelligence"
       description="Hard and soft cells with their own pace and illustrative projection. Overlapping groups are shown separately and never added together; joint feasibility is not inferred from marginal counts."

@@ -9,7 +9,8 @@
  *
  * Runtime mode (QUOTAPILOT_MODE) is explicit and decides both the store and the clock:
  *   demo         the synthetic demo workspace (data/fieldwork.json, falling back to the
- *                committed seed until the first write); fixed reference clock
+ *                committed demo seed, data/demo-seed.json, until the first write); fixed
+ *                reference clock: the dataset's own referenceTime
  *   test         an isolated store that MUST be named with QUOTAPILOT_DATA_FILE and must
  *                carry a test-store marker; deterministic injected clock
  *   operational  data/operational/fieldwork.json; real system clock
@@ -33,7 +34,10 @@ const path = require('node:path');
 const { validateDataset, SCHEMA_VERSION } = require('./model');
 
 const DATA_DIR = path.join(__dirname, '..', 'data');
+/** The deterministic test fixture seed (reference time 3 December 2026, 09:00 UTC). */
 const SEED_FILE = path.join(DATA_DIR, 'seed.json');
+/** The demo workspace seed: the same synthetic story as of the demo reference time (tools/build-seed.js). */
+const DEMO_SEED_FILE = path.join(DATA_DIR, 'demo-seed.json');
 const TEST_MARKER = '.quotapilot-test-store';
 const MODES = Object.freeze(['demo', 'test', 'operational']);
 const LOCK_STALE_MS = 15_000;
@@ -214,9 +218,9 @@ function loadDataset() {
     source = 'RUNTIME_STORE';
     readFrom = store.file;
   } else if (store.seedFallback) {
-    dataset = readDocument(SEED_FILE);
+    dataset = readDocument(DEMO_SEED_FILE);
     source = 'SEED';
-    readFrom = SEED_FILE;
+    readFrom = DEMO_SEED_FILE;
   } else if (store.mode === 'operational') {
     dataset = emptyDataset('quotapilot-operational');
     source = 'EMPTY';
@@ -411,7 +415,7 @@ function rotateGeneration() {
 }
 
 module.exports = {
-  ServiceError, DATA_DIR, SEED_FILE, TEST_MARKER, MODES, GENESIS_HASH,
+  ServiceError, DATA_DIR, SEED_FILE, DEMO_SEED_FILE, TEST_MARKER, MODES, GENESIS_HASH,
   runtimeMode, resolveStore, storeFile, isPermittedTestStore, emptyDataset, canonicalJson, sha256, auditHash,
   auditChainProblems, validateStoreDocument, loadDataset, commit, resetTestStore, writeAtomically,
   newGeneration, generationOf, rotateGeneration,
