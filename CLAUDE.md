@@ -23,7 +23,8 @@ validation** (`SIMULATION_NOT_FOUND`, then `SIMULATION_MISMATCH`); after the sim
 broader live-model reliability. Every further paid run needs a new, explicit approval. See "Live
 evaluation L01" in `docs/DEVELOPMENT_PROGRESS.md` and `docs/HACKATHON_READINESS.md`.
 **Final demo usability** (demo reference time 5 December 2026 05:00 UTC, plain-language risk,
-finding, quota and recovery presentation) is on `fix/final-demo-usability`. The demo workspace seed
+finding, quota and recovery presentation) is merged into `main` (pull request 7, merge commit
+`3e2d31f`); the demo workspace was refreshed to the demo seed with the product owner's approval. The demo workspace seed
 is `services/fieldwork/data/demo-seed.json` (the fixture story moved as one, see
 `tools/build-seed.js`); tests keep the fixture `seed.json` (3 December 2026 09:00 UTC). Check `docs/DEVELOPMENT_PROGRESS.md` before starting work, and update
 it when you finish.

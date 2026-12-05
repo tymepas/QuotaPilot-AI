@@ -124,10 +124,13 @@ structured figures equal the evidence, its recovery stances match the simulation
 nothing unsupported; otherwise the answer falls back to evidence only, with no recommendation or
 proposal. Tracing to the provider is disabled. **Default mode is mock**: a deterministic planner
 replaces the model behind the same runner, tools and validation, and calls no model. The live
-OpenAI path is implemented; **live-model behaviour is not validated**: two authorised smoke tests reached
-the model, which ran only read-only tools, but its answers were rejected by the application's validation
-and fell back to evidence only; the output contract has since been tightened [confirm: update if a
-re-run is approved and passes].
+OpenAI path is implemented and **one live case has passed validation**: of three authorised runs of
+case L01 with `gpt-6.1-terra`, the first two reached the model and ran only read-only tools, but their
+answers were rejected by the application's validation and fell back to evidence only. After the
+simulation-reference and output-ownership fixes, the third run passed validation (three provider
+requests, six successful read-only native MCP calls, no mutation tool, the backend authoritative for
+every simulation result). **Broader live-model reliability is unverified**: one validated case, no
+other case, portfolio question, stale-data case or live extension scenario has been run.
 
 ## Security and human approval
 
@@ -145,14 +148,16 @@ follow-up → audit history. See [DEMO_SCRIPT.md](DEMO_SCRIPT.md).
 
 ## Current implementation status
 
-Phases 0 to 3 are implemented, tested and merged into `main` of the private repository; Phase 4
-(readiness) is on a review branch. Local unified verification passed on this machine (counts in
-[DEVELOPMENT_PROGRESS.md](DEVELOPMENT_PROGRESS.md)); these are local results, not CI. Runs locally;
-not deployed. Mock-mode AI verified; live-model behaviour unverified.
+Phases 0 to 4, two live-AI fixes and the final usability pass are implemented, tested and merged into
+`main` of the private repository (pull requests 1 to 7). Local unified verification passed on this
+machine (counts in [DEVELOPMENT_PROGRESS.md](DEVELOPMENT_PROGRESS.md)); these are local results, not
+CI. Runs locally; not deployed. Mock-mode AI verified; one live case (L01) validated; broader
+live-model reliability unverified.
 
 ## Known limitations
 
-Live model behaviour, schema acceptance and cost per investigation are unverified; deterministic
+Live model behaviour beyond the one validated case (L01), and its cost across other questions, are
+unverified; contradiction checks on model prose are English-only and pattern-based; deterministic
 evaluation cases do not measure language-model reasoning; model-written prose is only partly
 machine-checked; one operator role; local single-user MVP on synthetic data; local (not externally
 anchored) audit trail; investigations are kept in web-server memory; external decisions against
